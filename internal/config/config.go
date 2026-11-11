@@ -145,15 +145,8 @@ func LoadConfig(configFile string, flags *flag.FlagSet) (*Config, error) {
 		return nil, fmt.Errorf("failed to unmarshal config: %w", err)
 	}
 
-	cfg.AuthAudience = strings.TrimSpace(cfg.AuthAudience)
-	if cfg.AuthEnabled && cfg.AuthAudience == "" {
-		return nil, fmt.Errorf("auth-audience is required when auth-enabled is true")
-	}
-	if cfg.TenantIsolationEnabled && !cfg.AuthEnabled {
-		return nil, fmt.Errorf("tenant-isolation-enabled requires auth-enabled")
-	}
-	if cfg.AuthAPIKeysFile != "" && !cfg.AuthEnabled {
-		return nil, fmt.Errorf("auth-api-keys-file requires auth-enabled")
+	if err := cfg.validateAuthentication(); err != nil {
+		return nil, err
 	}
 	if err := cfg.validateWebhook(); err != nil {
 		return nil, err
@@ -166,10 +159,40 @@ func LoadConfig(configFile string, flags *flag.FlagSet) (*Config, error) {
 	return cfg, nil
 }
 
+func (c *Config) validateAuthentication() error {
+	c.AuthAudience = strings.TrimSpace(c.AuthAudience)
+	if c.AuthEnabled && c.AuthAudience == "" {
+		return fmt.Errorf("auth-audience is required when auth-enabled is true")
+	}
+	if c.TenantIsolationEnabled && !c.AuthEnabled {
+		return fmt.Errorf("tenant-isolation-enabled requires auth-enabled")
+	}
+	if c.AuthAPIKeysFile != "" && !c.AuthEnabled {
+		return fmt.Errorf("auth-api-keys-file requires auth-enabled")
+	}
+	return nil
+}
+
 func (c *Config) validateSMTP() error {
 	if !c.SMTPEnabled {
 		return nil
 	}
+	if err := c.validateSMTPConnection(); err != nil {
+		return err
+	}
+	if err := c.normalizeSMTPRecipients(); err != nil {
+		return err
+	}
+	if c.SMTPTimeout < time.Second || c.SMTPTimeout > time.Minute {
+		return fmt.Errorf("smtp-timeout must be between 1s and 60s")
+	}
+	if c.SMTPMaxRetries < 0 || c.SMTPMaxRetries > 5 {
+		return fmt.Errorf("smtp-max-retries must be between 0 and 5")
+	}
+	return nil
+}
+
+func (c *Config) validateSMTPConnection() error {
 	c.SMTPAddress = strings.TrimSpace(c.SMTPAddress)
 	host, portText, err := net.SplitHostPort(c.SMTPAddress)
 	port, portErr := strconv.Atoi(portText)
@@ -182,6 +205,10 @@ func (c *Config) validateSMTP() error {
 	if (c.SMTPUsername == "") != (c.SMTPPassword == "") || strings.ContainsAny(c.SMTPUsername+c.SMTPPassword, "\x00\r\n") {
 		return fmt.Errorf("smtp-username and smtp-password must both be set or both be empty, without NUL or line breaks")
 	}
+	return nil
+}
+
+func (c *Config) normalizeSMTPRecipients() error {
 	c.SMTPFrom = strings.TrimSpace(c.SMTPFrom)
 	if !validSMTPAddress(c.SMTPFrom) {
 		return fmt.Errorf("smtp-from must be a bare ASCII email address")
@@ -202,12 +229,6 @@ func (c *Config) validateSMTP() error {
 		}
 	}
 	c.SMTPTo = recipients
-	if c.SMTPTimeout < time.Second || c.SMTPTimeout > time.Minute {
-		return fmt.Errorf("smtp-timeout must be between 1s and 60s")
-	}
-	if c.SMTPMaxRetries < 0 || c.SMTPMaxRetries > 5 {
-		return fmt.Errorf("smtp-max-retries must be between 0 and 5")
-	}
 	return nil
 }
 

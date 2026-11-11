@@ -1,5 +1,15 @@
 # KubeTask 项目状态
 
+## 2026-11-09 Staticcheck 与圈复杂度优化
+
+本次结果对应本地 HEAD `09636bc` 加本轮工作区。使用 Staticcheck 2026.2.2（v0.8.2）和 gocyclo v0.6.0 检查全部 68 个 Go 文件，包含测试、生成文件、e2e 标签及 Windows / 非 Windows 实现。Staticcheck 在 Windows / Linux 的默认与 e2e 四种构建配置下发现同一处 ST1001：`test/utils/utils.go` 的 Ginkgo 点导入。改为显式包名引用并移除原有豁免后，四配置合并诊断为 0。
+
+按本轮选取的复杂度 > 15 阈值，拆分 5 个业务函数与 6 个测试函数的既有职责；最高复杂度从 29 降至 15，超阈值函数从 11 降至 0，平均值从 4.85 降至 4.67。保留 Workflow 两趟调度、Job 终态计数、配置优先级及原有测试场景与断言，没有据复杂度指标认定新的运行故障，也没有性能基准结论。前后分值、改动说明与复现命令见 [检查报告](STATIC_ANALYSIS.md)。
+
+最终 Windows amd64 / Go 1.27.3 下完成格式化、编译、vet、controller-gen v0.21.0、生成后编译及 Kubernetes 1.35.0 envtest 的默认全量 Go 测试，使用 `-p 1`，全部通过。定制 golangci-lint v2.15.0 含 logcheck，`config verify` 和全仓库 `run` 通过，0 issues；最终 Staticcheck 和 gocyclo 阈值检查均返回 0，`git diff --check` 通过。生成的 CRD、RBAC、DeepCopy、PROJECT 和 Go 依赖无内容差异。
+
+本轮范围为 Go 源码与配套记录；e2e 静态分析不等于执行 Kind e2e。未运行 Kind 套件、Token 自然过期慢测、前端验证、真实集群或通知渠道联合验收，既有验收边界保持原状态。
+
 ## 2026-11-07 MVP 范围收敛
 
 本次结果对应本地 HEAD `2fbc626` 加本轮文档修改。根据维护者决定，从 MVP 未完成清单中移除 Task 生命周期 Events 和 Web Task 编辑表单；两项要求取消，不标记为已实现，也不自动顺延到后续版本。

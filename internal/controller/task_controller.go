@@ -457,36 +457,8 @@ func (r *TaskReconciler) syncJobStatus(ctx context.Context, task *kubetaskv1.Tas
 			continue
 		}
 
-		record := kubetaskv1.ExecutionRecord{
-			JobName:   job.Name,
-			StartTime: job.CreationTimestamp,
-			StopTime:  metav1.Now(),
-			Phase:     r.jobPhase(job),
-		}
-
-		idx, recorded := historyIndex[job.Name]
-		if !recorded || !isTerminalExecutionRecord(task.Status.ExecutionHistory[idx]) {
-			// Count execution outcomes, not the number of successful/failed Pod attempts.
-			if record.Phase == kubetaskv1.TaskSucceeded {
-				task.Status.Succeeded++
-			} else {
-				task.Status.Failed++
-			}
-			if recorded {
-				task.Status.ExecutionHistory[idx] = record
-			} else {
-				task.Status.ExecutionHistory = append(task.Status.ExecutionHistory, record)
-				historyIndex[job.Name] = len(task.Status.ExecutionHistory) - 1
-			}
+		if r.recordJobCompletion(task, job, historyIndex) {
 			statusDirty = true
-		}
-
-		if job.Status.CompletionTime != nil {
-			completionTime := &metav1.Time{Time: job.Status.CompletionTime.Time}
-			if task.Status.LastCompletionTime == nil || !task.Status.LastCompletionTime.Equal(completionTime) {
-				task.Status.LastCompletionTime = completionTime
-				statusDirty = true
-			}
 		}
 	}
 
@@ -514,6 +486,43 @@ func (r *TaskReconciler) syncJobStatus(ctx context.Context, task *kubetaskv1.Tas
 	}
 
 	return ctrl.Result{}, nil
+}
+
+// recordJobCompletion updates history and counters once per terminal execution.
+func (r *TaskReconciler) recordJobCompletion(task *kubetaskv1.Task, job *batchv1.Job, historyIndex map[string]int) bool {
+	changed := false
+	record := kubetaskv1.ExecutionRecord{
+		JobName:   job.Name,
+		StartTime: job.CreationTimestamp,
+		StopTime:  metav1.Now(),
+		Phase:     r.jobPhase(job),
+	}
+
+	idx, recorded := historyIndex[job.Name]
+	if !recorded || !isTerminalExecutionRecord(task.Status.ExecutionHistory[idx]) {
+		// Count execution outcomes, not the number of successful/failed Pod attempts.
+		if record.Phase == kubetaskv1.TaskSucceeded {
+			task.Status.Succeeded++
+		} else {
+			task.Status.Failed++
+		}
+		if recorded {
+			task.Status.ExecutionHistory[idx] = record
+		} else {
+			task.Status.ExecutionHistory = append(task.Status.ExecutionHistory, record)
+			historyIndex[job.Name] = len(task.Status.ExecutionHistory) - 1
+		}
+		changed = true
+	}
+
+	if job.Status.CompletionTime != nil {
+		completionTime := &metav1.Time{Time: job.Status.CompletionTime.Time}
+		if task.Status.LastCompletionTime == nil || !task.Status.LastCompletionTime.Equal(completionTime) {
+			task.Status.LastCompletionTime = completionTime
+			changed = true
+		}
+	}
+	return changed
 }
 
 // jobTransitioned checks for a terminal Job condition. Pod counters include

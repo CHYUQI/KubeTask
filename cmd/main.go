@@ -124,53 +124,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := (&controller.TaskReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "Failed to setup controller", "controller", "task")
-		os.Exit(1)
-	}
-	if err := (&controller.WorkflowReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
-	}).SetupWithManager(mgr); err != nil {
-		setupLog.Error(err, "Failed to create controller", "controller", "workflow")
+	if err := setupManager(mgr, cfg); err != nil {
+		setupLog.Error(err, "Failed to configure manager")
 		os.Exit(1)
 	}
 	// +kubebuilder:scaffold:builder
-
-	if cfg.WebhookEnabled {
-		if err := notification.SetupWithManager(mgr, notification.Options{
-			URL: cfg.WebhookURL, Timeout: cfg.WebhookTimeout, MaxRetries: cfg.WebhookMaxRetries,
-		}); err != nil {
-			setupLog.Error(err, "Failed to setup outbound webhook notifications")
-			os.Exit(1)
-		}
-	}
-	setupLog.Info("Outbound webhook notifications configured", "enabled", cfg.WebhookEnabled)
-	if cfg.SMTPEnabled {
-		if err := notification.SetupSMTPWithManager(mgr, notification.SMTPOptions{
-			Address: cfg.SMTPAddress, TLSMode: cfg.SMTPTLS,
-			Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
-			From: cfg.SMTPFrom, To: cfg.SMTPTo,
-			Timeout: cfg.SMTPTimeout, MaxRetries: cfg.SMTPMaxRetries,
-			SubjectTemplate: cfg.SMTPSubjectTemplate, BodyTemplate: cfg.SMTPBodyTemplate,
-		}); err != nil {
-			setupLog.Error(err, "Failed to setup email notifications")
-			os.Exit(1)
-		}
-	}
-	setupLog.Info("Email notifications configured", "enabled", cfg.SMTPEnabled)
-
-	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
-		setupLog.Error(err, "Failed to add health check")
-		os.Exit(1)
-	}
-	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
-		setupLog.Error(err, "Failed to add ready check")
-		os.Exit(1)
-	}
 
 	setupLog.Info("Starting manager")
 
@@ -208,6 +166,50 @@ func main() {
 
 	setupLog.Info("Shutting down HTTP API server")
 	_ = router.Shutdown(10 * time.Second)
+}
+
+// setupManager registers controllers, notification observers and health checks before startup.
+func setupManager(mgr ctrl.Manager, cfg *config.Config) error {
+	setupLog := ctrl.Log.WithName("setup")
+	if err := (&controller.TaskReconciler{
+		Client: mgr.GetClient(),
+		Scheme: mgr.GetScheme(),
+	}).SetupWithManager(mgr); err != nil {
+		return fmt.Errorf("setup task controller: %w", err)
+	}
+	if err := (&controller.WorkflowReconciler{
+		Client: mgr.GetClient(),
+		Scheme: mgr.GetScheme(),
+	}).SetupWithManager(mgr); err != nil {
+		return fmt.Errorf("setup workflow controller: %w", err)
+	}
+	if cfg.WebhookEnabled {
+		if err := notification.SetupWithManager(mgr, notification.Options{
+			URL: cfg.WebhookURL, Timeout: cfg.WebhookTimeout, MaxRetries: cfg.WebhookMaxRetries,
+		}); err != nil {
+			return fmt.Errorf("setup outbound webhook notifications: %w", err)
+		}
+	}
+	setupLog.Info("Outbound webhook notifications configured", "enabled", cfg.WebhookEnabled)
+	if cfg.SMTPEnabled {
+		if err := notification.SetupSMTPWithManager(mgr, notification.SMTPOptions{
+			Address: cfg.SMTPAddress, TLSMode: cfg.SMTPTLS,
+			Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
+			From: cfg.SMTPFrom, To: cfg.SMTPTo,
+			Timeout: cfg.SMTPTimeout, MaxRetries: cfg.SMTPMaxRetries,
+			SubjectTemplate: cfg.SMTPSubjectTemplate, BodyTemplate: cfg.SMTPBodyTemplate,
+		}); err != nil {
+			return fmt.Errorf("setup email notifications: %w", err)
+		}
+	}
+	setupLog.Info("Email notifications configured", "enabled", cfg.SMTPEnabled)
+	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
+		return fmt.Errorf("add health check: %w", err)
+	}
+	if err := mgr.AddReadyzCheck("readyz", healthz.Ping); err != nil {
+		return fmt.Errorf("add ready check: %w", err)
+	}
+	return nil
 }
 
 // authenticationMiddleware 构造认证及授权链；关闭时保留匿名模式。

@@ -316,23 +316,30 @@ func initializeStatus(wf *kubetaskv1.Workflow, graph *workflow.Graph) bool {
 //  1. Running 节点：把子 Task 的真实阶段回写到 status.nodes，子 Task 被删除时按同名重建；
 //  2. Pending 节点：按拓扑序判定"就绪 / 跳过 / 等待"，就绪节点在 maxParallel 允许时创建子 Task。
 func (r *WorkflowReconciler) advanceNodes(ctx context.Context, wf *kubetaskv1.Workflow, graph *workflow.Graph) (bool, error) {
-	log := ctrlLog.FromContext(ctx)
-
 	children, err := r.listChildTasks(ctx, wf)
 	if err != nil {
 		return false, err
 	}
 
-	changed := false
-	phases := make(map[string]kubetaskv1.WorkflowNodePhase, len(wf.Status.Nodes))
-	running := 0
-	for _, node := range wf.Status.Nodes {
-		phases[node.Name] = node.Phase
-		if node.Phase == kubetaskv1.NodeRunning {
-			running++
-		}
+	changed, err := r.syncRunningNodes(ctx, wf, graph, children)
+	if err == nil {
+		var scheduled bool
+		scheduled, err = r.schedulePendingNodes(ctx, wf, graph)
+		changed = scheduled || changed
 	}
+	if stdErrors.Is(err, errTaskNameConflict) {
+		failed := failWorkflow(wf, err.Error())
+		return failed || changed, nil
+	}
+	return changed, err
+}
 
+// syncRunningNodes 同步已运行节点；缺失的子 Task 仍按原名重建。
+func (r *WorkflowReconciler) syncRunningNodes(
+	ctx context.Context, wf *kubetaskv1.Workflow, graph *workflow.Graph, children map[string]*kubetaskv1.Task,
+) (bool, error) {
+	log := ctrlLog.FromContext(ctx)
+	changed := false
 	for i := range wf.Status.Nodes {
 		node := &wf.Status.Nodes[i]
 		if node.Phase != kubetaskv1.NodeRunning {
@@ -343,10 +350,6 @@ func (r *WorkflowReconciler) advanceNodes(ctx context.Context, wf *kubetaskv1.Wo
 		if child == nil {
 			// 子 Task 被外部删除：用同一个确定性名字重建，保证状态收敛。
 			if _, err := r.createChildTask(ctx, wf, graph, node.Name); err != nil {
-				if stdErrors.Is(err, errTaskNameConflict) {
-					failed := failWorkflow(wf, err.Error())
-					return failed || changed, nil
-				}
 				return changed, err
 			}
 			log.Info("Recreated missing child Task", "workflow", wf.Name, "node", node.Name)
@@ -354,14 +357,24 @@ func (r *WorkflowReconciler) advanceNodes(ctx context.Context, wf *kubetaskv1.Wo
 		}
 
 		if syncNodeFromTask(node, child) {
-			if node.Phase != kubetaskv1.NodeRunning {
-				// 节点已经到达终态：立刻释放 maxParallel 名额，让本轮就能调度后面的 Pending 节点。
-				running--
-			}
-			phases[node.Name] = node.Phase
 			changed = true
 		}
 	}
+	return changed, nil
+}
+
+// schedulePendingNodes 在同步后计算占用名额，让本轮完成的节点立即释放 maxParallel 名额。
+func (r *WorkflowReconciler) schedulePendingNodes(ctx context.Context, wf *kubetaskv1.Workflow, graph *workflow.Graph) (bool, error) {
+	log := ctrlLog.FromContext(ctx)
+	phases := make(map[string]kubetaskv1.WorkflowNodePhase, len(wf.Status.Nodes))
+	running := 0
+	for _, node := range wf.Status.Nodes {
+		phases[node.Name] = node.Phase
+		if node.Phase == kubetaskv1.NodeRunning {
+			running++
+		}
+	}
+	changed := false
 
 	// status.nodes 已经按拓扑序排列，这里顺序遍历即可保证调度顺序确定。
 	for i := range wf.Status.Nodes {
@@ -382,10 +395,6 @@ func (r *WorkflowReconciler) advanceNodes(ctx context.Context, wf *kubetaskv1.Wo
 			}
 			child, err := r.createChildTask(ctx, wf, graph, node.Name)
 			if err != nil {
-				if stdErrors.Is(err, errTaskNameConflict) {
-					failed := failWorkflow(wf, err.Error())
-					return failed || changed, nil
-				}
 				return changed, err
 			}
 			markNodeRunning(node, child)

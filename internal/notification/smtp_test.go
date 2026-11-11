@@ -111,14 +111,7 @@ func (s *smtpFixture) serve(conn net.Conn) {
 			conn, secure = secured, true
 			wire = textproto.NewConn(conn)
 		case "AUTH":
-			if !secure {
-				_ = wire.PrintfLine("530 TLS required")
-				continue
-			}
-			s.mu.Lock()
-			s.secureAuth++
-			s.mu.Unlock()
-			_ = wire.PrintfLine("235 authenticated")
+			s.authenticate(wire, secure)
 		case "MAIL":
 			_ = wire.PrintfLine("250 sender accepted")
 		case "RCPT":
@@ -129,23 +122,9 @@ func (s *smtpFixture) serve(conn net.Conn) {
 			}
 			_ = wire.PrintfLine("250 recipient accepted")
 		case "DATA":
-			_ = wire.PrintfLine("354 send message")
-			message, err := io.ReadAll(wire.DotReader())
-			if err != nil {
+			if !s.receiveMessage(wire) {
 				return
 			}
-			s.mu.Lock()
-			index := len(s.messages)
-			s.messages = append(s.messages, string(message))
-			s.mu.Unlock()
-			if s.behavior.closeAfterData {
-				return
-			}
-			code := 250
-			if index < len(s.behavior.dataCodes) {
-				code = s.behavior.dataCodes[index]
-			}
-			_ = wire.PrintfLine("%d message result", code)
 		case "QUIT":
 			_ = wire.PrintfLine("221 bye")
 			return
@@ -153,6 +132,38 @@ func (s *smtpFixture) serve(conn net.Conn) {
 			_ = wire.PrintfLine("500 unsupported command")
 		}
 	}
+}
+
+func (s *smtpFixture) authenticate(wire *textproto.Conn, secure bool) {
+	if !secure {
+		_ = wire.PrintfLine("530 TLS required")
+		return
+	}
+	s.mu.Lock()
+	s.secureAuth++
+	s.mu.Unlock()
+	_ = wire.PrintfLine("235 authenticated")
+}
+
+func (s *smtpFixture) receiveMessage(wire *textproto.Conn) bool {
+	_ = wire.PrintfLine("354 send message")
+	message, err := io.ReadAll(wire.DotReader())
+	if err != nil {
+		return false
+	}
+	s.mu.Lock()
+	index := len(s.messages)
+	s.messages = append(s.messages, string(message))
+	s.mu.Unlock()
+	if s.behavior.closeAfterData {
+		return false
+	}
+	code := 250
+	if index < len(s.behavior.dataCodes) {
+		code = s.behavior.dataCodes[index]
+	}
+	_ = wire.PrintfLine("%d message result", code)
+	return true
 }
 
 func TestSMTPDeliveryAndStableRetries(t *testing.T) {

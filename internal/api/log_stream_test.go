@@ -30,59 +30,9 @@ const testLogNamespace = "default"
 
 func TestAuthenticatedLogStreamContinuesAfterAuthenticationTimeout(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	second := make(chan struct{})
-	upstreamDone := make(chan struct{})
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/namespaces/default/pods/stream-pod/log" || r.URL.Query().Get("follow") != "true" {
-			t.Error("unexpected upstream log request")
-		}
-		w.Header().Set("Content-Type", "text/plain")
-		if r.URL.Query().Get("tailLines") == "1" {
-			_, _ = fmt.Fprintln(w, "final")
-			return
-		}
-		defer close(upstreamDone)
-		_, _ = fmt.Fprintln(w, "first")
-		w.(http.Flusher).Flush()
-		select {
-		case <-second:
-			_, _ = fmt.Fprintln(w, "second")
-			w.(http.Flusher).Flush()
-		case <-r.Context().Done():
-			return
-		}
-		<-r.Context().Done()
-	}))
+	upstream, second, upstreamDone := newLogStreamUpstream(t)
 	defer upstream.Close()
-	clientset, err := kubernetes.NewForConfig(&rest.Config{Host: upstream.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	scheme := runtime.NewScheme()
-	for _, add := range []func(*runtime.Scheme) error{kubetaskv1.AddToScheme, batchv1.AddToScheme, corev1.AddToScheme} {
-		if err := add(scheme); err != nil {
-			t.Fatal(err)
-		}
-	}
-	k8sClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
-		&kubetaskv1.Task{Name: "stream-task"},
-		&batchv1.Job{Name: "stream-job", Namespace: testLogNamespace, Labels: map[string]string{"kubetask.io/task": "stream-task"}},
-		&corev1.Pod{Name: "stream-pod", Namespace: testLogNamespace, Labels: map[string]string{"job-name": "stream-job"}},
-	).Build()
-	var calls atomic.Int32
-	a := routerAuthenticatorFunc(func(context.Context, string) (*authenticationv1.UserInfo, error) {
-		calls.Add(1)
-		return &authenticationv1.UserInfo{Username: "system:serviceaccount:team-a:ci"}, nil
-	})
-	var accessCalls atomic.Int32
-	z := routerAuthorizerFunc(func(_ context.Context, _ *authenticationv1.UserInfo, attributes authorizationv1.ResourceAttributes) error {
-		accessCalls.Add(1)
-		if attributes.Resource == "pods" && (attributes.Namespace != testLogNamespace || attributes.Name != "stream-pod" || attributes.Subresource != "log" || attributes.Verb != testGetVerb) {
-			t.Error("log authorization must check the actual Pod and namespace")
-		}
-		return nil
-	})
-	router := NewRouter(k8sClient, clientset, "", middleware.Authentication(a), middleware.Authorization(z))
+	router, calls, accessCalls := newAuthenticatedLogStreamRouter(t, upstream.URL)
 	server := httptest.NewServer(router.engine)
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -124,23 +74,89 @@ func TestAuthenticatedLogStreamContinuesAfterAuthenticationTimeout(t *testing.T)
 		t.Error("client cancellation did not close the upstream log request")
 	}
 	t.Run("follow ends at upstream EOF", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-		defer cancel()
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/api/v1/tasks/stream-task/logs?follow=true&tail=1", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Authorization", "Bearer opaque-token")
-		resp, err := server.Client().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = resp.Body.Close() }()
-		body, err := io.ReadAll(resp.Body)
-		if err != nil || resp.StatusCode != http.StatusOK || string(body) != "data: final\n\n" {
-			t.Fatalf("expected final event and natural EOF; status %d, body %q, error %v", resp.StatusCode, body, err)
-		}
+		assertLogStreamEOF(t, server)
 	})
+}
+
+func newLogStreamUpstream(t *testing.T) (*httptest.Server, chan struct{}, <-chan struct{}) {
+	t.Helper()
+	second := make(chan struct{})
+	upstreamDone := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/namespaces/default/pods/stream-pod/log" || r.URL.Query().Get("follow") != "true" {
+			t.Error("unexpected upstream log request")
+		}
+		w.Header().Set("Content-Type", "text/plain")
+		if r.URL.Query().Get("tailLines") == "1" {
+			_, _ = fmt.Fprintln(w, "final")
+			return
+		}
+		defer close(upstreamDone)
+		_, _ = fmt.Fprintln(w, "first")
+		w.(http.Flusher).Flush()
+		select {
+		case <-second:
+			_, _ = fmt.Fprintln(w, "second")
+			w.(http.Flusher).Flush()
+		case <-r.Context().Done():
+			return
+		}
+		<-r.Context().Done()
+	}))
+	return upstream, second, upstreamDone
+}
+
+func newAuthenticatedLogStreamRouter(t *testing.T, upstreamURL string) (*Router, *atomic.Int32, *atomic.Int32) {
+	t.Helper()
+	clientset, err := kubernetes.NewForConfig(&rest.Config{Host: upstreamURL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scheme := runtime.NewScheme()
+	for _, add := range []func(*runtime.Scheme) error{kubetaskv1.AddToScheme, batchv1.AddToScheme, corev1.AddToScheme} {
+		if err := add(scheme); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k8sClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
+		&kubetaskv1.Task{Name: "stream-task"},
+		&batchv1.Job{Name: "stream-job", Namespace: testLogNamespace, Labels: map[string]string{"kubetask.io/task": "stream-task"}},
+		&corev1.Pod{Name: "stream-pod", Namespace: testLogNamespace, Labels: map[string]string{"job-name": "stream-job"}},
+	).Build()
+	calls := new(atomic.Int32)
+	a := routerAuthenticatorFunc(func(context.Context, string) (*authenticationv1.UserInfo, error) {
+		calls.Add(1)
+		return &authenticationv1.UserInfo{Username: "system:serviceaccount:team-a:ci"}, nil
+	})
+	accessCalls := new(atomic.Int32)
+	z := routerAuthorizerFunc(func(_ context.Context, _ *authenticationv1.UserInfo, attributes authorizationv1.ResourceAttributes) error {
+		accessCalls.Add(1)
+		if attributes.Resource == "pods" && (attributes.Namespace != testLogNamespace || attributes.Name != "stream-pod" || attributes.Subresource != "log" || attributes.Verb != testGetVerb) {
+			t.Error("log authorization must check the actual Pod and namespace")
+		}
+		return nil
+	})
+	return NewRouter(k8sClient, clientset, "", middleware.Authentication(a), middleware.Authorization(z)), calls, accessCalls
+}
+
+func assertLogStreamEOF(t *testing.T, server *httptest.Server) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/api/v1/tasks/stream-task/logs?follow=true&tail=1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer opaque-token")
+	resp, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusOK || string(body) != "data: final\n\n" {
+		t.Fatalf("expected final event and natural EOF; status %d, body %q, error %v", resp.StatusCode, body, err)
+	}
 }
 
 func assertLogStreamEvent(t *testing.T, reader *bufio.Reader, want string) {

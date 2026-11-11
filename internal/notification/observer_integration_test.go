@@ -114,7 +114,8 @@ func startNotificationManager(t *testing.T, cfg *rest.Config, scheme *runtime.Sc
 	return d, stop
 }
 
-func TestObserverWithRealInformer(t *testing.T) {
+func newObserverTestClient(t *testing.T) (*rest.Config, *runtime.Scheme, client.Client) {
+	t.Helper()
 	testutil.KillOrphanedEnvTestProcesses(filepath.Join("..", "..", "bin", "k8s"))
 	controlPlane := &envtest.Environment{CRDDirectoryPaths: []string{filepath.Join("..", "..", "config", "crd", "bases")}, ErrorIfCRDPathMissing: true}
 	cfg, err := controlPlane.Start()
@@ -140,6 +141,11 @@ func TestObserverWithRealInformer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return cfg, scheme, k8s
+}
+
+func TestObserverWithRealInformer(t *testing.T) {
+	cfg, scheme, k8s := newObserverTestClient(t)
 	ctx := context.Background()
 	ns := &corev1.Namespace{Name: "webhook-test"}
 	if err := k8s.Create(ctx, ns); err != nil {
@@ -205,20 +211,7 @@ func TestObserverWithRealInformer(t *testing.T) {
 	}
 	fresh := createJob("fresh-failed", true)
 	want := map[string]bool{string(running.UID): true, string(fresh.UID): true}
-	for range 2 {
-		select {
-		case e := <-received:
-			if !want[string(e.Execution.JobUID)] {
-				t.Fatalf("unexpected event: %+v", e)
-			}
-			delete(want, string(e.Execution.JobUID))
-			if e.Workflow == nil || e.Workflow.Node != testNode || e.Task.Type != kubetaskv1.TaskTypeOneTime {
-				t.Fatalf("missing suspended child Task context: %+v", e)
-			}
-		case <-time.After(10 * time.Second):
-			t.Fatal("missing failure event")
-		}
-	}
+	assertObservedFailures(t, received, want)
 	// Restart over the same already-failed Jobs: the new listener must not backfill.
 	stop()
 	d, stop = startNotificationManager(t, cfg, scheme, server.URL)
@@ -234,4 +227,22 @@ func TestObserverWithRealInformer(t *testing.T) {
 	default:
 	}
 	stop()
+}
+
+func assertObservedFailures(t *testing.T, received <-chan Event, want map[string]bool) {
+	t.Helper()
+	for range len(want) {
+		select {
+		case e := <-received:
+			if !want[string(e.Execution.JobUID)] {
+				t.Fatalf("unexpected event: %+v", e)
+			}
+			delete(want, string(e.Execution.JobUID))
+			if e.Workflow == nil || e.Workflow.Node != testNode || e.Task.Type != kubetaskv1.TaskTypeOneTime {
+				t.Fatalf("missing suspended child Task context: %+v", e)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("missing failure event")
+		}
+	}
 }

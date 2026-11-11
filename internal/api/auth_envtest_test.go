@@ -47,22 +47,7 @@ func TestServiceAccountTokenAuthentication(t *testing.T) {
 		t.Skip("KUBEBUILDER_ASSETS not set")
 	}
 	gin.SetMode(gin.TestMode)
-	useExistingCluster := false
-	testutil.KillOrphanedEnvTestProcesses(filepath.Join("..", "..", "bin", "k8s"))
-	testEnv := &envtest.Environment{
-		UseExistingCluster:    &useExistingCluster,
-		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "bases")},
-		ErrorIfCRDPathMissing: true,
-	}
-	cfg, err := testEnv.Start()
-	if err != nil {
-		t.Fatalf("start local envtest: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := testutil.StopEnvTest(testEnv); err != nil {
-			t.Errorf("stop local envtest: %v", err)
-		}
-	})
+	cfg := startAuthenticationEnvTest(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	admin, err := kubernetes.NewForConfig(cfg)
@@ -128,10 +113,7 @@ func TestServiceAccountTokenAuthentication(t *testing.T) {
 			handled := false
 			router := NewRouter(k8sClient, admin, "", middleware.Authentication(authenticator), func(c *gin.Context) {
 				handled = true
-				user, ok := middleware.AuthenticatedUser(c)
-				if !ok || user.Username != "system:serviceaccount:"+namespace+":"+account || user.UID != string(sa.UID) || !slices.Contains(user.Groups, "system:serviceaccounts:"+namespace) {
-					t.Error("real TokenReview did not deliver the expected ServiceAccount identity")
-				}
+				assertServiceAccountIdentity(t, c, sa)
 			})
 			req := httptest.NewRequest(http.MethodGet, tasksPath, nil).WithContext(ctx)
 			if tt.token != "" {
@@ -139,26 +121,7 @@ func TestServiceAccountTokenAuthentication(t *testing.T) {
 			}
 			w := httptest.NewRecorder()
 			router.engine.ServeHTTP(w, req)
-			if w.Code != tt.status || handled != (tt.status == http.StatusOK) {
-				t.Errorf("real-token request: status %d, handler reached %v; want status %d", w.Code, handled, tt.status)
-			}
-			switch tt.status {
-			case http.StatusOK:
-				if !strings.Contains(w.Body.String(), `"total":0`) {
-					t.Error("authenticated request did not reach the real Task list handler")
-				}
-			case http.StatusUnauthorized:
-				if w.Body.String() != `{"error":"Unauthorized"}` || w.Header().Get("WWW-Authenticate") != "Bearer" {
-					t.Error("invalid credentials must receive a generic Bearer challenge")
-				}
-			case http.StatusServiceUnavailable:
-				if w.Body.String() != `{"error":"Service Unavailable"}` {
-					t.Error("TokenReview permission failure must receive a generic 503")
-				}
-			}
-			if tt.token != "" && strings.Contains(w.Body.String(), tt.token) {
-				t.Error("HTTP response leaked the token")
-			}
+			assertTokenReviewResponse(t, w, tt.token, tt.status, handled)
 		})
 	}
 	t.Run("namespace role scopes access through KubeTask", func(t *testing.T) {
@@ -170,6 +133,59 @@ func TestServiceAccountTokenAuthentication(t *testing.T) {
 	t.Run("natural token expiration slow test", func(t *testing.T) {
 		testNaturalTokenExpiration(t, admin, k8sClient, namespace, account, audience)
 	})
+}
+
+func startAuthenticationEnvTest(t *testing.T) *rest.Config {
+	t.Helper()
+	useExistingCluster := false
+	testutil.KillOrphanedEnvTestProcesses(filepath.Join("..", "..", "bin", "k8s"))
+	testEnv := &envtest.Environment{
+		UseExistingCluster:    &useExistingCluster,
+		CRDDirectoryPaths:     []string{filepath.Join("..", "..", "config", "crd", "bases")},
+		ErrorIfCRDPathMissing: true,
+	}
+	cfg, err := testEnv.Start()
+	if err != nil {
+		t.Fatalf("start local envtest: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := testutil.StopEnvTest(testEnv); err != nil {
+			t.Errorf("stop local envtest: %v", err)
+		}
+	})
+	return cfg
+}
+
+func assertServiceAccountIdentity(t *testing.T, c *gin.Context, sa *corev1.ServiceAccount) {
+	t.Helper()
+	user, ok := middleware.AuthenticatedUser(c)
+	if !ok || user.Username != "system:serviceaccount:"+sa.Namespace+":"+sa.Name || user.UID != string(sa.UID) || !slices.Contains(user.Groups, "system:serviceaccounts:"+sa.Namespace) {
+		t.Error("real TokenReview did not deliver the expected ServiceAccount identity")
+	}
+}
+
+func assertTokenReviewResponse(t *testing.T, w *httptest.ResponseRecorder, token string, status int, handled bool) {
+	t.Helper()
+	if w.Code != status || handled != (status == http.StatusOK) {
+		t.Errorf("real-token request: status %d, handler reached %v; want status %d", w.Code, handled, status)
+	}
+	switch status {
+	case http.StatusOK:
+		if !strings.Contains(w.Body.String(), `"total":0`) {
+			t.Error("authenticated request did not reach the real Task list handler")
+		}
+	case http.StatusUnauthorized:
+		if w.Body.String() != `{"error":"Unauthorized"}` || w.Header().Get("WWW-Authenticate") != "Bearer" {
+			t.Error("invalid credentials must receive a generic Bearer challenge")
+		}
+	case http.StatusServiceUnavailable:
+		if w.Body.String() != `{"error":"Service Unavailable"}` {
+			t.Error("TokenReview permission failure must receive a generic 503")
+		}
+	}
+	if token != "" && strings.Contains(w.Body.String(), token) {
+		t.Error("HTTP response leaked the token")
+	}
 }
 
 func requestServiceAccountToken(
@@ -236,26 +252,7 @@ func testBusinessRBACBoundary(
 	if status := request(router, http.MethodGet, tasksPath); status != http.StatusForbidden {
 		t.Fatalf("caller without a role: status %d, want 403", status)
 	}
-	const roleName = "kubetask-api-readonly"
-	if _, err := admin.RbacV1().ClusterRoles().Create(ctx, &rbacv1.ClusterRole{
-		Name:  roleName,
-		Rules: []rbacv1.PolicyRule{{APIGroups: []string{kubetaskv1.SchemeGroupVersion.Group}, Resources: []string{testTaskResource, "workflows"}, Verbs: []string{testGetVerb, testListVerb}}},
-	}, metav1.CreateOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := admin.RbacV1().ClusterRoleBindings().Create(ctx, &rbacv1.ClusterRoleBinding{
-		Name:     roleName,
-		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: roleName},
-		Subjects: []rbacv1.Subject{{Kind: "User", APIGroup: rbacv1.GroupName, Name: user.Username}},
-	}, metav1.CreateOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := wait.PollUntilContextTimeout(ctx, 50*time.Millisecond, 5*time.Second, true, func(ctx context.Context) (bool, error) {
-		err := authorizer.Authorize(ctx, user, authorizationv1.ResourceAttributes{Group: kubetaskv1.SchemeGroupVersion.Group, Resource: testTaskResource, Verb: testListVerb})
-		return err == nil, nil
-	}); err != nil {
-		t.Fatal("RBAC binding did not become effective")
-	}
+	grantReadOnlyTaskAccess(t, ctx, admin, user, authorizer)
 	for _, tt := range []struct {
 		method, path string
 		status       int
@@ -282,6 +279,32 @@ func testBusinessRBACBoundary(
 	limitedRouter := NewRouter(k8sClient, admin, "", middleware.Authentication(a), middleware.Authorization(limitedAuthorizer))
 	if status := request(limitedRouter, http.MethodGet, tasksPath); status != http.StatusServiceUnavailable {
 		t.Errorf("reviewer without SubjectAccessReview permission: status %d, want 503", status)
+	}
+}
+
+func grantReadOnlyTaskAccess(
+	t *testing.T, ctx context.Context, admin kubernetes.Interface, user *authenticationv1.UserInfo, authorizer *auth.ResourceAuthorizer,
+) {
+	t.Helper()
+	const roleName = "kubetask-api-readonly"
+	if _, err := admin.RbacV1().ClusterRoles().Create(ctx, &rbacv1.ClusterRole{
+		Name:  roleName,
+		Rules: []rbacv1.PolicyRule{{APIGroups: []string{kubetaskv1.SchemeGroupVersion.Group}, Resources: []string{testTaskResource, "workflows"}, Verbs: []string{testGetVerb, testListVerb}}},
+	}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.RbacV1().ClusterRoleBindings().Create(ctx, &rbacv1.ClusterRoleBinding{
+		Name:     roleName,
+		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: roleName},
+		Subjects: []rbacv1.Subject{{Kind: "User", APIGroup: rbacv1.GroupName, Name: user.Username}},
+	}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := wait.PollUntilContextTimeout(ctx, 50*time.Millisecond, 5*time.Second, true, func(ctx context.Context) (bool, error) {
+		err := authorizer.Authorize(ctx, user, authorizationv1.ResourceAttributes{Group: kubetaskv1.SchemeGroupVersion.Group, Resource: testTaskResource, Verb: testListVerb})
+		return err == nil, nil
+	}); err != nil {
+		t.Fatal("RBAC binding did not become effective")
 	}
 }
 

@@ -125,6 +125,17 @@ func testTenantBoundary(
 	if err != nil {
 		t.Fatal(err)
 	}
+	testTenantAPIKeyAccess(t, ctx, k8sClient, admin, authenticator, authorizer, accountObject, foreignTask.Name)
+}
+
+func testTenantAPIKeyAccess(
+	t *testing.T, ctx context.Context, k8sClient client.Client, admin kubernetes.Interface,
+	authenticator *auth.ServiceAccountAuthenticator, authorizer *auth.ResourceAuthorizer,
+	accountObject *corev1.ServiceAccount, foreignTaskName string,
+) {
+	t.Helper()
+	namespace, account := accountObject.Namespace, accountObject.Name
+	ownerLabel := fmt.Sprintf("%q:%q", tenant.Label, namespace)
 	key := "ktk_" + strings.Repeat("a", 64)
 	keysPath := filepath.Join(t.TempDir(), "keys.json")
 	bindings := fmt.Appendf(nil, `[{"id":"ci","sha256":"%x","namespace":%q,"serviceAccount":%q,"uid":%q}]`,
@@ -133,13 +144,19 @@ func testTenantBoundary(
 		t.Fatal(err)
 	}
 	keys := auth.NewAPIKeyAuthenticator(authenticator, admin.CoreV1(), keysPath)
-	router = NewRouter(k8sClient, admin, "", middleware.Authentication(keys), middleware.TenantIsolation(),
+	router := NewRouter(k8sClient, admin, "", middleware.Authentication(keys), middleware.TenantIsolation(),
 		middleware.Audit(admin.EventsV1()), middleware.Authorization(authorizer))
-	token = key
+	request := func(ctx context.Context, method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		req.Header.Set("Authorization", "Bearer "+key)
+		w := httptest.NewRecorder()
+		router.engine.ServeHTTP(w, req)
+		return w
+	}
 	if w := request(ctx, http.MethodGet, tasksPath, ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), ownerLabel) {
 		t.Errorf("API Key did not receive its ServiceAccount tenant access: %d %s", w.Code, w.Body.String())
 	}
-	if w := request(ctx, http.MethodGet, tasksPath+"/"+foreignTask.Name, ""); w.Code != http.StatusNotFound {
+	if w := request(ctx, http.MethodGet, tasksPath+"/"+foreignTaskName, ""); w.Code != http.StatusNotFound {
 		t.Errorf("API Key must not see another tenant's Task, got %d", w.Code)
 	}
 	createdResponse := request(ctx, http.MethodPost, tasksPath, `{"spec":{"type":"OneTime","image":"busybox"}}`)
