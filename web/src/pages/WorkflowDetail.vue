@@ -3,68 +3,80 @@
     <PageHeading
       :title="String(route.params.name)"
       back-to="/workflows"
-      back-label="工作流"
+      :back-label="t('nav.workflows')"
     >
       <div class="refresh-controls">
         <label
-          ><input v-model="autoRefresh" type="checkbox" /> 每 5
-          秒刷新运行状态</label
+          ><input v-model="autoRefresh" type="checkbox" />
+          {{ t("workflowDetail.autoRefresh") }}</label
         >
         <GlassButton
-          :label="refreshing ? '刷新中…' : '刷新'"
+          :label="
+            refreshing ? t('common.refreshing') : t('common.refresh')
+          "
           :disabled="loading || refreshing"
           @click="fetchWorkflow()"
         />
       </div>
     </PageHeading>
 
-    <div v-if="loading" class="loading">加载中...</div>
+    <div v-if="loading" class="loading">
+      {{ t("workflowDetail.loading") }}
+    </div>
     <NoCluster v-else-if="clusterError" :message="clusterError" />
-    <GlassContainer v-else-if="error" class="error-msg" role="alert">{{ error }}</GlassContainer>
+    <GlassContainer v-else-if="error" class="error-msg" role="alert">{{
+      formatError(error)
+    }}</GlassContainer>
 
     <template v-else-if="workflow">
       <GlassContainer v-if="refreshError" class="warning" role="alert">
-        自动刷新失败，当前显示上次成功获取的数据：{{ refreshError }}
+        {{
+          t("workflowDetail.refreshFailed", {
+            message: formatError(refreshError),
+          })
+        }}
       </GlassContainer>
       <GlassContainer as="section"
         class="card workflow-summary"
         aria-labelledby="workflow-info"
       >
-        <h2 id="workflow-info">基本信息</h2>
+        <h2 id="workflow-info">{{ t("workflowDetail.basicInfo") }}</h2>
         <dl class="summary-grid">
           <div>
-            <dt>状态</dt>
+            <dt>{{ t("workflowDetail.status") }}</dt>
             <dd>
               <span class="tag" :class="phaseClass(workflow.status?.phase)">{{
-                workflow.status?.phase || "未初始化"
+                workflow.status?.phase || t("workflowDetail.uninitialized")
               }}</span>
               <span v-if="workflow.metadata.deletionTimestamp" class="deleting"
-                >删除中，正在清理子 Task</span
+                >{{ t("workflowDetail.deletingChildren") }}</span
               >
             </dd>
           </div>
           <div>
-            <dt>节点数</dt>
+            <dt>{{ t("workflowDetail.nodeCount") }}</dt>
             <dd>{{ nodes.length }}</dd>
           </div>
           <div>
-            <dt>并行上限</dt>
-            <dd>{{ workflow.spec?.maxParallel || "不限" }}</dd>
+            <dt>{{ t("workflowDetail.maxParallel") }}</dt>
+            <dd>
+              {{ workflow.spec?.maxParallel || t("workflowDetail.unlimited") }}
+            </dd>
           </div>
           <div>
-            <dt>创建时间</dt>
+            <dt>{{ t("workflowDetail.created") }}</dt>
             <dd>{{ formatTime(workflow.metadata.creationTimestamp) }}</dd>
           </div>
           <div>
-            <dt>开始时间</dt>
+            <dt>{{ t("workflowDetail.started") }}</dt>
             <dd>{{ formatTime(workflow.status?.startTime) }}</dd>
           </div>
           <div>
-            <dt>完成时间</dt>
+            <dt>{{ t("workflowDetail.completed") }}</dt>
             <dd>{{ formatTime(workflow.status?.completionTime) }}</dd>
           </div>
           <div v-if="workflow.status?.message" class="summary-message">
-            <dt>状态说明</dt>
+            <dt>{{ t("workflowDetail.message") }}</dt>
             <dd class="message">
               {{ workflow.status.message }}
             </dd>
@@ -73,25 +85,29 @@
       </GlassContainer>
 
       <GlassContainer v-if="graph?.validationError" class="warning" role="alert">
-        工作流定义校验未通过：{{ graph.validationError }}
+        {{
+          t("workflowDetail.validationFailed", {
+            message: graph.validationError,
+          })
+        }}
       </GlassContainer>
 
       <WorkflowGraph :graph="graph" />
 
       <GlassContainer as="section" class="card" aria-labelledby="workflow-nodes">
-        <h2 id="workflow-nodes">节点状态</h2>
+        <h2 id="workflow-nodes">{{ t("workflowDetail.nodeStatus") }}</h2>
         <div v-if="nodes.length" class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>节点</th>
-                <th>状态</th>
-                <th>依赖节点</th>
-                <th>失败分支</th>
-                <th>子 Task</th>
-                <th>开始时间</th>
-                <th>完成时间</th>
-                <th>说明</th>
+                <th>{{ t("workflowDetail.node") }}</th>
+                <th>{{ t("workflowDetail.statusColumn") }}</th>
+                <th>{{ t("workflowDetail.dependencies") }}</th>
+                <th>{{ t("workflowDetail.failureBranch") }}</th>
+                <th>{{ t("workflowDetail.childTask") }}</th>
+                <th>{{ t("workflowDetail.startTime") }}</th>
+                <th>{{ t("workflowDetail.completionTime") }}</th>
+                <th>{{ t("workflowDetail.description") }}</th>
               </tr>
             </thead>
             <tbody>
@@ -103,7 +119,13 @@
                   }}</span>
                 </td>
                 <td>{{ node.dependsOn?.join(", ") || "-" }}</td>
-                <td>{{ node.runOnFailure ? "是" : "否" }}</td>
+                <td>
+                  {{
+                    node.runOnFailure
+                      ? t("workflowDetail.yes")
+                      : t("workflowDetail.no")
+                  }}
+                </td>
                 <td>
                   <template v-if="node.taskName">
                     <router-link
@@ -119,8 +141,10 @@
                         name: 'TaskLogs',
                         params: { name: node.taskName },
                       }"
-                      :aria-label="node.name + ' 的日志'"
-                      >日志</router-link
+                      :aria-label="
+                        t('workflowDetail.logAria', { name: node.name })
+                      "
+                      >{{ t("workflowDetail.logs") }}</router-link
                     >
                   </template>
                   <span v-else>-</span>
@@ -132,7 +156,7 @@
             </tbody>
           </table>
         </div>
-        <div v-else class="empty">暂无节点</div>
+        <div v-else class="empty">{{ t("workflowDetail.noNodes") }}</div>
       </GlassContainer>
     </template>
   </div>
@@ -148,13 +172,14 @@ import NoCluster from "@/components/NoCluster.vue";
 import WorkflowGraph from "@/components/WorkflowGraph.vue";
 import PageHeading from "@/components/PageHeading.vue";
 import GlassButton from "@/components/GlassButton.vue";
+import { errorState, formatDate, formatError, t } from "@/i18n";
 
 const route = useRoute();
 const { clusterError, handleApiError } = useClusterStatus();
 const loading = ref(true);
-const error = ref("");
+const error = ref(null);
 const refreshing = ref(false);
-const refreshError = ref("");
+const refreshError = ref(null);
 const autoRefresh = ref(true);
 const workflow = ref(null);
 const graph = ref(null);
@@ -207,18 +232,19 @@ async function fetchWorkflow(background = false) {
     if (currentRequest !== requestId) return;
     workflow.value = data.workflow;
     graph.value = data.graph;
-    refreshError.value = "";
+    refreshError.value = null;
   } catch (e) {
     if (currentRequest !== requestId) return;
     if (e.message === "workflow not found") {
-      error.value = "工作流不存在或已被删除";
+      error.value = errorState("workflowDetail.notFound");
       workflow.value = null;
       graph.value = null;
     } else if (background) {
-      refreshError.value = e.message;
+      refreshError.value = e;
     } else {
       const message = handleApiError(e);
-      if (message !== null) error.value = "加载工作流详情失败: " + message;
+      if (message !== null)
+        error.value = errorState("workflowDetail.loadFailed", e);
     }
   } finally {
     if (currentRequest === requestId) {
@@ -241,13 +267,6 @@ function phaseClass(phase) {
 }
 
 function formatTime(value) {
-  if (!value) return "-";
-  return new Date(value).toLocaleString("zh-CN", {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  return formatDate(value, true);
 }
 </script>

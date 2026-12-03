@@ -5,7 +5,7 @@
 set -e
 
 echo "========================================="
-echo " KubeTask v0.1.0 — k3s 部署"
+echo " KubeTask v0.2.0 — k3s 部署"
 echo "========================================="
 
 # ─── 1. 安装 k3s ───
@@ -23,11 +23,11 @@ fi
 # ─── 2. 构建 Docker 镜像 ───
 echo "[2/5] 构建 Docker 镜像..."
 cd "$(dirname "$0")/../.."
-docker build -t kubetask/controller:v0.1.0 .
+docker build -t kubetask/controller:v0.2.0 .
 
 # ─── 3. 导入镜像到 k3s ───
 echo "[3/5] 导入镜像到 k3s..."
-docker save kubetask/controller:v0.1.0 | sudo k3s ctr images import -
+docker save kubetask/controller:v0.2.0 | sudo k3s ctr images import -
 
 # ─── 4. 安装 Helm Chart ───
 echo "[4/5] 部署 KubeTask..."
@@ -36,7 +36,7 @@ if ! command -v helm &>/dev/null; then
 fi
 helm upgrade --install kubetask ./charts/kubetask \
     --set image.repository=kubetask/controller \
-    --set image.tag=v0.1.0 \
+    --set image.tag=v0.2.0 \
     --set image.pullPolicy=Never \
     --set config.logLevel=info \
     --set config.logFormat=console

@@ -1,42 +1,64 @@
-export const taskTypes = [
+import { computed } from "vue";
+import { t } from "../i18n/index.js";
+
+export const taskTypes = computed(() => [
   {
     value: "OneTime",
-    label: "一次性执行",
-    description: "OneTime · 创建后执行一次",
+    label: t("taskTypes.oneTime"),
+    description: t("taskTypes.oneTimeDescription"),
   },
-  { value: "Cron", label: "定时执行", description: "Cron · 按计划重复执行" },
+  {
+    value: "Cron",
+    label: t("taskTypes.cron"),
+    description: t("taskTypes.cronDescription"),
+  },
   {
     value: "Delay",
-    label: "延迟执行",
-    description: "Delay · 等待指定时长后执行",
+    label: t("taskTypes.delay"),
+    description: t("taskTypes.delayDescription"),
   },
-];
-export const taskTypeFilters = [{ value: "", label: "全部类型" }, ...taskTypes];
-export const taskPhases = [
-  { value: "", label: "全部状态" },
-  { value: "Pending", label: "等待中", description: "Pending" },
-  { value: "Running", label: "运行中", description: "Running" },
-  { value: "Succeeded", label: "已成功", description: "Succeeded" },
-  { value: "Failed", label: "已失败", description: "Failed" },
-  { value: "Suspended", label: "已暂停", description: "Suspended" },
-];
-export const workflowPhases = taskPhases.filter(
-  (option) => option.value !== "Suspended",
+]);
+
+export const taskTypeFilters = computed(() => [
+  { value: "", label: t("taskTypes.all") },
+  ...taskTypes.value,
+]);
+
+export const taskPhases = computed(() => [
+  { value: "", label: t("phases.all") },
+  { value: "Pending", label: t("phases.pending"), description: "Pending" },
+  { value: "Running", label: t("phases.running"), description: "Running" },
+  {
+    value: "Succeeded",
+    label: t("phases.succeeded"),
+    description: "Succeeded",
+  },
+  { value: "Failed", label: t("phases.failed"), description: "Failed" },
+  {
+    value: "Suspended",
+    label: t("phases.suspended"),
+    description: "Suspended",
+  },
+]);
+
+export const workflowPhases = computed(() =>
+  taskPhases.value.filter((option) => option.value !== "Suspended"),
 );
-export const concurrencyPolicies = [
+
+export const concurrencyPolicies = computed(() => [
   {
     value: "Allow",
-    label: "允许并发",
-    description: "Allow · 多次执行可以同时运行",
+    label: t("concurrency.allow"),
+    description: t("concurrency.allowDescription"),
   },
   {
     value: "Forbid",
-    label: "跳过重叠执行",
-    description: "Forbid · 上一轮未结束时跳过",
+    label: t("concurrency.forbid"),
+    description: t("concurrency.forbidDescription"),
   },
   {
     value: "Replace",
-    label: "替换上一次执行",
-    description: "Replace · 停止旧执行并启动新执行",
+    label: t("concurrency.replace"),
+    description: t("concurrency.replaceDescription"),
   },
-];
+]);

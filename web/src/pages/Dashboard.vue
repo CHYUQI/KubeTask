@@ -1,8 +1,8 @@
 <template>
   <div class="dashboard">
-    <PageHeading title="总览">
+    <PageHeading :title="t('dashboard.title')">
       <GlassButton
-        :label="loading ? '刷新中…' : '刷新'"
+        :label="loading ? t('common.refreshing') : t('common.refresh')"
         :disabled="loading"
         @click="loadDashboard"
       />
@@ -16,58 +16,65 @@
       >
         <span class="stat-label">{{ card.label }}</span
         ><span class="stat-value">{{
-          loading ? "…" : loaded ? stats[card.key].toLocaleString() : "—"
+          loading
+            ? "…"
+            : loaded
+              ? stats[card.key].toLocaleString(localeTag)
+              : "—"
         }}</span>
       </GlassContainer>
     </div>
     <GlassContainer v-if="clusterError" class="no-cluster">
-      <h2>未连接 Kubernetes 集群</h2>
+      <h2>{{ t("cluster.title") }}</h2>
       <p>{{ clusterError }}</p>
     </GlassContainer>
-    <GlassContainer v-else-if="error" class="error-msg" role="alert">{{ error }}</GlassContainer>
+    <GlassContainer v-else-if="error" class="error-msg" role="alert">{{
+      formatError(error)
+    }}</GlassContainer>
     <DashboardCharts v-if="!clusterError && !error" :stats="stats" :trend="trendData" :loading="loading" :loaded="loaded" />
   </div>
 </template>
 <script setup>
-import { ref, onMounted, onUnmounted } from "vue";
+import { computed, ref, onMounted, onUnmounted } from "vue";
 import { api } from "@/api";
 import { useClusterStatus } from "@/composables/cluster";
 import GlassContainer from "@/components/GlassContainer.vue";
 import PageHeading from "@/components/PageHeading.vue";
 import GlassButton from "@/components/GlassButton.vue";
 import DashboardCharts from "@/components/DashboardCharts.vue";
+import { errorState, formatError, localeTag, t } from "@/i18n";
 const { clusterError, handleApiError } = useClusterStatus();
-const loading = ref(true), loaded = ref(false), error = ref("");
+const loading = ref(true), loaded = ref(false), error = ref(null);
 const stats = ref({ total: 0, running: 0, succeeded: 0, failed: 0, pending: 0, suspended: 0, onetime: 0, cron: 0, delay: 0 });
 const trendData = ref([]);
-const statCards = [
-  { key: "total", label: "全部任务" },
+const statCards = computed(() => [
+  { key: "total", label: t("dashboard.allTasks") },
   {
     key: "running",
-    label: "运行中",
+    label: t("dashboard.running"),
     phase: "Running",
   },
   {
     key: "succeeded",
-    label: "已成功",
+    label: t("dashboard.succeeded"),
     phase: "Succeeded",
   },
   {
     key: "failed",
-    label: "已失败",
+    label: t("dashboard.failed"),
     phase: "Failed",
   },
   {
     key: "suspended",
-    label: "已暂停",
+    label: t("dashboard.suspended"),
     phase: "Suspended",
   },
   {
     key: "pending",
-    label: "等待中",
+    label: t("dashboard.pending"),
     phase: "Pending",
   },
-];
+]);
 let disposed = false;
 onMounted(loadDashboard);
 onUnmounted(() => { disposed = true; });
@@ -84,7 +91,8 @@ async function loadDashboard() {
   } catch (e) {
     if (disposed) return;
     const message = handleApiError(e);
-    if (message !== null) error.value = "加载仪表盘数据失败：" + message;
+    if (message !== null)
+      error.value = errorState("dashboard.loadFailed", e);
     loaded.value = false;
   } finally {
     if (!disposed) loading.value = false;

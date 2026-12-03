@@ -137,6 +137,15 @@ textarea {
 .app-toolbar > .authentication {
   justify-self: end;
 }
+.language-switch.floating-language {
+  position: fixed;
+  z-index: 50;
+  left: max(24px, env(safe-area-inset-left));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  min-width: 60px;
+  padding-inline: 14px;
+  font-weight: 600;
+}
 .liquid-nav {
   position: relative;
   display: grid;
@@ -207,6 +216,8 @@ textarea {
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
+  touch-action: pan-y;
+  user-select: none;
 }
 .glass-button.accent {
   background: #0088ff;
@@ -237,7 +248,7 @@ textarea {
 }
 .glass-button[disabled] {
   opacity: 0.45;
-  cursor: wait;
+  cursor: not-allowed;
 }
 .page-header {
   margin-bottom: var(--space-5);

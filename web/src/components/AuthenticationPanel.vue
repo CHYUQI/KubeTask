@@ -1,9 +1,9 @@
 <template>
-  <section class="authentication" aria-label="API 认证">
+  <section class="authentication" :aria-label="t('auth.label')">
     <div class="auth-summary">
       <GlassButton
         ref="trigger"
-        :label="hasAuthToken ? '已设置 Token' : 'API 认证'"
+        :label="hasAuthToken ? t('auth.configured') : t('auth.label')"
         aria-haspopup="dialog"
         :aria-expanded="expanded || authRequired"
         aria-controls="auth-settings-panel"
@@ -15,24 +15,24 @@
       :open="expanded || authRequired"
       :anchor="trigger"
       panel-class="auth-popover"
-      label="API 认证设置"
+      :label="t('auth.settings')"
       @dismiss="changeOpen(false)"
     >
       <form id="auth-settings" class="auth-form" @submit.prevent="apply">
         <div class="auth-form-heading">
-          <strong>API 认证</strong>
+          <strong>{{ t("auth.label") }}</strong>
           <button
             v-if="!authRequired"
             type="button"
             class="icon-button"
-            aria-label="关闭认证设置"
+            :aria-label="t('auth.close')"
             @click="changeOpen(false)"
           >
             <AppIcon name="close" />
           </button>
         </div>
         <p v-if="authRequired" class="auth-error" role="alert">
-          认证未通过，请输入有效的 ServiceAccount Token。
+          {{ t("auth.required") }}
         </p>
         <label for="serviceaccount-token">ServiceAccount Token</label>
         <input
@@ -43,20 +43,26 @@
           autocomplete="off"
           autocapitalize="off"
           :spellcheck="false"
-          placeholder="粘贴 Token（不含 Bearer 前缀）"
+          :placeholder="t('auth.placeholder')"
         />
         <p>
-          仅在当前页面内存中保存，刷新后需重新输入。后端未开启认证时可留空。更换或清除后将重新加载当前视图。
+          {{ t("auth.help") }}
         </p>
-        <p v-if="error" class="auth-error" role="alert">{{ error }}</p>
+        <p v-if="error" class="auth-error" role="alert">{{
+          formatError(error)
+        }}</p>
         <div class="auth-form-actions">
           <GlassButton
             type="submit"
             tone="accent"
-            label="应用 Token"
+            :label="t('auth.apply')"
             :disabled="!draft.trim()"
           />
-          <GlassButton v-if="hasAuthToken" label="清除 Token" @click="clear" />
+          <GlassButton
+            v-if="hasAuthToken"
+            :label="t('auth.clear')"
+            @click="clear"
+          />
         </div>
       </form>
     </PopupPanel>
@@ -69,11 +75,12 @@ import PopupPanel from "@/components/PopupPanel.vue";
 import AppIcon from "@/components/AppIcon.vue";
 import GlassButton from "@/components/GlassButton.vue";
 import { authRequired, hasAuthToken, setAuthToken } from "@/api/auth.js";
+import { formatError, t } from "@/i18n";
 
 const draft = ref("");
 const expanded = ref(false);
 const trigger = ref(null);
-const error = ref("");
+const error = ref(null);
 function changeOpen(value) {
   expanded.value = value || authRequired.value;
 }
@@ -82,16 +89,16 @@ function apply() {
   try {
     setAuthToken(draft.value);
     draft.value = "";
-    error.value = "";
+    error.value = null;
     expanded.value = false;
   } catch (e) {
-    error.value = e.message;
+    error.value = e;
   }
 }
 
 function clear() {
   draft.value = "";
-  error.value = "";
+  error.value = null;
   expanded.value = false;
   setAuthToken("");
 }

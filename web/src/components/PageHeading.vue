@@ -1,7 +1,7 @@
 <template>
   <header class="page-header">
     <router-link v-if="backTo" :to="backTo" class="back-link">
-      <span aria-hidden="true">‹</span>{{ backLabel }}
+      <span aria-hidden="true">‹</span>{{ resolvedBackLabel }}
     </router-link>
     <div class="page-heading">
       <div class="page-heading-title">
@@ -13,10 +13,16 @@
   </header>
 </template>
 <script setup>
-defineProps({
+import { computed } from "vue";
+import { t } from "@/i18n";
+
+const props = defineProps({
   title: String,
   description: String,
   backTo: [String, Object],
-  backLabel: { type: String, default: "返回" },
+  backLabel: { type: String, default: "" },
 });
+const resolvedBackLabel = computed(
+  () => props.backLabel || t("common.back"),
+);
 </script>

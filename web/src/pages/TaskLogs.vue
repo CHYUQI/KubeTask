@@ -1,22 +1,23 @@
 <template>
   <div class="logs">
     <PageHeading
-      title="执行日志"
+      :title="t('logs.title')"
       :description="taskName"
       :back-to="'/tasks/' + taskName"
-      back-label="任务详情"
+      :back-label="t('logs.taskDetail')"
     />
     <div class="log-toolbar">
       <div class="controls">
         <label
-          >行数 <input v-model.number="tail" type="number" min="1" max="10000"
+          >{{ t("logs.tailLines") }}
+          <input v-model.number="tail" type="number" min="1" max="10000"
         /></label>
         <label class="follow-label">
           <input v-model="follow" type="checkbox" />
-          实时跟踪
+          {{ t("logs.liveFollow") }}
         </label>
         <GlassButton
-          :label="streaming ? '停止' : '开始'"
+          :label="streaming ? t('common.stop') : t('common.start')"
           :tone="streaming ? 'neutral' : 'accent'"
           @click="toggleStream"
         />
@@ -27,17 +28,28 @@
     <div v-if="lines.length > 0" class="search-bar">
       <input
         v-model="searchQuery"
-        aria-label="搜索日志"
-        placeholder="搜索日志…"
+        :aria-label="t('logs.searchAria')"
+        :placeholder="t('logs.searchPlaceholder')"
       />
       <span v-if="searchQuery" class="match-info">
-        {{ filteredLines.length }}/{{ lines.length }} 条匹配
+        {{
+          t("logs.matches", {
+            matches: filteredLines.length,
+            total: lines.length,
+          })
+        }}
       </span>
-      <GlassButton v-if="searchQuery" label="清除" @click="searchQuery = ''" />
+      <GlassButton
+        v-if="searchQuery"
+        :label="t('common.clear')"
+        @click="searchQuery = ''"
+      />
     </div>
 
     <NoCluster v-if="clusterError" :message="clusterError" />
-    <GlassContainer v-else-if="error" class="error-msg">{{ error }}</GlassContainer>
+    <GlassContainer v-else-if="error" class="error-msg">{{
+      formatError(error)
+    }}</GlassContainer>
 
     <GlassContainer v-if="!clusterError" class="log-surface">
       <div
@@ -46,7 +58,7 @@
         @scroll="onScroll"
       >
         <div v-if="!streaming && lines.length === 0" class="hint">
-          点击「开始」加载日志
+          {{ t("logs.startHint") }}
         </div>
         <div
           v-for="item in filteredLines"
@@ -62,7 +74,7 @@
           v-if="searchQuery && filteredLines.length === 0 && lines.length > 0"
           class="hint"
         >
-          无匹配结果
+          {{ t("logs.noMatches") }}
         </div>
       </div>
     </GlassContainer>
@@ -100,12 +112,13 @@ import { useRoute } from "vue-router";
 import { useClusterStatus } from "@/composables/cluster";
 import NoCluster from "@/components/NoCluster.vue";
 import { streamTaskLogs } from "@/api/logs.js";
+import { formatError, t } from "@/i18n";
 
 const route = useRoute();
 const taskName = route.params.name;
 const { clusterError, handleApiError } = useClusterStatus();
 
-const error = ref("");
+const error = ref(null);
 const streaming = ref(false);
 const tail = ref(200);
 const follow = ref(false);
@@ -156,7 +169,7 @@ async function startStream() {
   } catch (e) {
     if (streamController === controller && e.name !== "AbortError") {
       const message = handleApiError(e);
-      if (message !== null) error.value = message;
+      if (message !== null) error.value = e;
     }
   } finally {
     if (streamController === controller) {

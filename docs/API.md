@@ -96,7 +96,7 @@ auth:
 
 Chart 会把配置写入 ConfigMap，升级时配置变更触发 Pod 滚动更新。由 Chart 管理的
 ServiceAccount 已有两项审查权限；`serviceAccount.create=false` 时由管理员给现有账号授权。
-部署时需使用包含这些功能的新构建镜像；Chart 默认镜像标签仍为 `v0.1.0`。
+部署时需使用包含这些功能的 `v0.2.0` 构建镜像；Chart 默认镜像标签为 `v0.2.0`。
 
 `NewRouter` 可接收可选的 Gin 中间件，并在注册端点前按传入顺序统一挂到
 `/api/v1` 路由组。自行构造 Router 时可参考 `cmd/main.go`。下面是开启租户隔离时的顺序；

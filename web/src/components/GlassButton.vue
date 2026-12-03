@@ -5,15 +5,15 @@
     :to="to"
     :type="to ? undefined : type"
     :disabled="to ? undefined : disabled"
-    :aria-label="label"
+    :aria-label="ariaLabel || label"
     class="glass-button"
     :class="[tone, { ready }]"
     @pointerdown="pointerDown"
     @pointermove="pointerMove"
     @pointerup="release"
-    @pointerleave="release"
     @pointercancel="release"
     @blur="release"
+    @click.capture="guardClick"
     @keydown="keyDown"
     @keyup="keyUp"
   >
@@ -25,19 +25,29 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import { registerButtonSurface } from "./button-surfaces.js";
-import { buttonPointerPosition } from "./button-material.js";
+import {
+  buttonDragExceeded,
+  buttonDragOverscan,
+  buttonPointerPosition,
+} from "./button-material.js";
 const props = defineProps({
   label: { type: String, required: true },
   tone: { type: String, default: "neutral" },
   to: [String, Object],
   type: { type: String, default: "button" },
   disabled: Boolean,
+  ariaLabel: String,
 });
 const host = ref(null),
   canvas = ref(null),
   ready = ref(false);
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-let surface, observer, pointerId, pressed = false;
+let surface,
+  observer,
+  pointerId,
+  pointerStart,
+  pressed = false,
+  suppressClick = false;
 const node = () => host.value?.$el || host.value;
 onMounted(() => {
   surface = registerButtonSurface(canvas.value, describe, (value) => {
@@ -46,6 +56,8 @@ onMounted(() => {
   observer = new ResizeObserver(() => surface.update());
   observer.observe(node());
   window.addEventListener("blur", release);
+  window.addEventListener("pointerup", release);
+  window.addEventListener("pointercancel", release);
   reduced.addEventListener("change", release);
 });
 watch(
@@ -64,6 +76,8 @@ watch(
 onUnmounted(() => {
   observer?.disconnect();
   window.removeEventListener("blur", release);
+  window.removeEventListener("pointerup", release);
+  window.removeEventListener("pointercancel", release);
   reduced.removeEventListener("change", release);
   surface?.dispose();
 });
@@ -94,7 +108,8 @@ function backgroundColor(element) {
   return [245 / 255, 245 / 255, 247 / 255];
 }
 function position(event) {
-  return buttonPointerPosition(node().getBoundingClientRect(), event);
+  const bounds = node().getBoundingClientRect();
+  return buttonPointerPosition(bounds, event, buttonDragOverscan(bounds));
 }
 function pointerDown(event) {
   if (
@@ -105,14 +120,22 @@ function pointerDown(event) {
   )
     return;
   pointerId = event.pointerId;
+  pointerStart = { x: event.clientX, y: event.clientY };
+  suppressClick = false;
   pressed = true;
+  node().setPointerCapture?.(event.pointerId);
   surface?.press(true, position(event));
 }
 function pointerMove(event) {
-  if (event.pointerId === pointerId) surface?.drag(position(event));
+  if (event.pointerId !== pointerId) return;
+  if (buttonDragExceeded(pointerStart, event)) suppressClick = true;
+  surface?.drag(position(event));
 }
 function release() {
   if (!pressed) return;
+  const element = node();
+  if (pointerId !== undefined && element.hasPointerCapture?.(pointerId))
+    element.releasePointerCapture(pointerId);
   pressed = false;
   pointerId = undefined;
   surface?.press(false);
@@ -131,5 +154,12 @@ function keyDown(event) {
 }
 function keyUp(event) {
   if (event.key === " " || event.key === "Enter") release();
+}
+function guardClick(event) {
+  if (suppressClick && event.detail !== 0) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  suppressClick = false;
 }
 </script>

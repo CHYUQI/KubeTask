@@ -3,7 +3,7 @@
     ref="host"
     class="liquid-nav"
     :class="{ ready, 'is-dragging': dragging }"
-    aria-label="主导航"
+    :aria-label="t('nav.label')"
     @pointerdown="startPointer"
     @pointermove="movePointer"
     @pointerup="endPointer"
@@ -25,6 +25,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { t } from "@/i18n";
 import { createGlassOutput } from "./glass-output.js";
 import {
   prepareNavigationElements,
@@ -37,11 +38,11 @@ const route = useRoute(),
   canvas = ref(null),
   ready = ref(false),
   dragging = ref(false);
-const items = [
-  { label: "总览", to: "/" },
-  { label: "任务", to: "/tasks" },
-  { label: "工作流", to: "/workflows" },
-];
+const items = computed(() => [
+  { label: t("nav.overview"), to: "/" },
+  { label: t("nav.tasks"), to: "/tasks" },
+  { label: t("nav.workflows"), to: "/workflows" },
+]);
 const selected = computed(() =>
   route.path.startsWith("/workflows")
     ? 2
@@ -107,6 +108,14 @@ watch(selected, () => {
   cancelPointer();
   selectTab(!reduced.matches);
 });
+watch(
+  () => items.value.map((item) => item.label).join("|"),
+  () => {
+    lastWidth = 0;
+    lastHeight = 0;
+    draw();
+  },
+);
 reduced.addEventListener("change", motionChanged);
 onUnmounted(() => {
   disposed = true;
@@ -153,7 +162,11 @@ function draw() {
     palette,
   );
   const fontSize = parseFloat(getComputedStyle(host.value.querySelector("a")).fontSize) / scale;
-  const elements = prepareNavigationElements(result.elements, items.map(item => item.label), fontSize);
+  const elements = prepareNavigationElements(
+    result.elements,
+    items.value.map((item) => item.label),
+    fontSize,
+  );
   tabWidth = elements.find((element) => element.isBottomTabIndicator)
     .isBottomTabIndicator.dragWidth;
   renderer.setElements(elements);
@@ -218,7 +231,7 @@ function movePointer(event) {
     gesture.active = true;
     dragging.value = true;
     host.value.setPointerCapture(event.pointerId);
-    renderer.beginTabDrag("tabs3", gesture.startIndex, items.length);
+    renderer.beginTabDrag("tabs3", gesture.startIndex, items.value.length);
   }
   event.preventDefault();
   renderer.dragTab(
@@ -227,7 +240,7 @@ function movePointer(event) {
     event.clientX / gesture.scale,
     gesture.startX / gesture.scale,
     tabWidth,
-    items.length,
+    items.value.length,
   );
   if (reduced.matches) snapDrag(renderer.getTabTarget("tabs3"));
 }
@@ -239,11 +252,11 @@ function endPointer(event) {
   dragging.value = false;
   if (current.active && renderer) {
     suppressClick = true;
-    const index = renderer.endTabDrag("tabs3", items.length);
+    const index = renderer.endTabDrag("tabs3", items.value.length);
     if (reduced.matches) snapDrag(index);
     if (host.value.hasPointerCapture(current.pointerId))
       host.value.releasePointerCapture(current.pointerId);
-    router.push(items[index].to);
+    router.push(items.value[index].to);
   }
 }
 function cancelPointer(event) {
@@ -257,7 +270,7 @@ function cancelPointer(event) {
   dragging.value = false;
   if (current.active && renderer) {
     suppressClick = true;
-    renderer.endTabDrag("tabs3", items.length);
+    renderer.endTabDrag("tabs3", items.value.length);
     selectTab(!reduced.matches);
     if (host.value?.hasPointerCapture(current.pointerId))
       host.value.releasePointerCapture(current.pointerId);

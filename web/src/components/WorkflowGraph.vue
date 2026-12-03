@@ -1,35 +1,37 @@
 <template>
   <GlassContainer as="section" class="workflow-graph" aria-labelledby="dag-heading">
     <div class="graph-header">
-      <h2 id="dag-heading">依赖图</h2>
-      <div class="zoom-controls" aria-label="图形缩放">
+      <h2 id="dag-heading">{{ t("graph.title") }}</h2>
+      <div class="zoom-controls" :aria-label="t('graph.zoomAria')">
         <GlassButton
           label="−"
           :disabled="zoom <= MIN_ZOOM"
-          aria-label="缩小依赖图"
+          :aria-label="t('graph.zoomOut')"
           @click="changeZoom(-0.1)"
         />
         <span>{{ Math.round(zoom * 100) }}%</span>
         <GlassButton
           label="+"
           :disabled="zoom >= MAX_ZOOM"
-          aria-label="放大依赖图"
+          :aria-label="t('graph.zoomIn')"
           @click="changeZoom(0.1)"
         />
-        <GlassButton label="适应窗口" @click="fitGraph" />
+        <GlassButton :label="t('graph.fit')" @click="fitGraph" />
       </div>
     </div>
 
-    <div class="legend" aria-label="节点状态图例">
+    <div class="legend" :aria-label="t('graph.legendAria')">
       <span v-for="phase in phases" :key="phase" :class="phase.toLowerCase()"
         ><i></i>{{ phase }}</span
       >
-      <span>虚线：失败分支</span>
+      <span>{{ t("graph.dashedFailure") }}</span>
     </div>
-    <p class="hint">依赖方向从左到右。点击节点查看详情，图形可滚动和缩放。</p>
+    <p class="hint">{{ t("graph.hint") }}</p>
 
-    <div v-if="!layout.nodes.length" class="empty">暂无节点</div>
-    <div v-else ref="viewport" class="graph-viewport" aria-label="工作流依赖图">
+    <div v-if="!layout.nodes.length" class="empty">
+      {{ t("graph.empty") }}
+    </div>
+    <div v-else ref="viewport" class="graph-viewport" :aria-label="t('graph.aria')">
       <div
         class="scaled-canvas"
         :style="{
@@ -84,9 +86,12 @@
               height: NODE_HEIGHT + 'px',
             }"
             :aria-label="
-              node.name +
-              '：' +
-              (node.missing ? '缺失节点' : node.phase || 'Pending')
+              t('graph.nodeAria', {
+                name: node.name,
+                phase: node.missing
+                  ? t('graph.missing')
+                  : node.phase || 'Pending',
+              })
             "
             :aria-pressed="selectedName === node.name"
             :title="node.name"
@@ -94,9 +99,11 @@
           >
             <strong>{{ node.name }}</strong>
             <span>{{
-              node.missing ? "缺失节点" : node.phase || "Pending"
+              node.missing ? t("graph.missing") : node.phase || "Pending"
             }}</span>
-            <small v-if="node.runOnFailure">失败分支</small>
+            <small v-if="node.runOnFailure">{{
+              t("workflowDetail.failureBranch")
+            }}</small>
           </GlassContainer>
         </div>
       </div>
@@ -105,13 +112,23 @@
     <GlassContainer v-if="selectedNode" class="node-detail" aria-live="polite">
       <h3>{{ selectedNode.name }}</h3>
       <p>
-        状态：{{
-          selectedNode.missing ? "缺失节点" : selectedNode.phase || "Pending"
+        {{
+          t("graph.status", {
+            phase: selectedNode.missing
+              ? t("graph.missing")
+              : selectedNode.phase || "Pending",
+          })
         }}
       </p>
-      <p>依赖：{{ selectedNode.dependsOn?.join(", ") || "-" }}</p>
+      <p>
+        {{
+          t("graph.dependencies", {
+            dependencies: selectedNode.dependsOn?.join(", ") || "-",
+          })
+        }}
+      </p>
       <p v-if="selectedNode.runOnFailure">
-        失败分支：全部依赖到达终态，且至少一个为 Failed / Skipped 时执行。
+        {{ t("graph.failureExplanation") }}
       </p>
       <p v-if="selectedNode.message" class="node-message">
         {{ selectedNode.message }}
@@ -119,11 +136,13 @@
       <div v-if="selectedNode.taskName" class="node-links">
         <router-link
           :to="{ name: 'TaskDetail', params: { name: selectedNode.taskName } }"
-          >查看子 Task：{{ selectedNode.taskName }}</router-link
+          >{{
+            t("graph.viewChild", { name: selectedNode.taskName })
+          }}</router-link
         >
         <router-link
           :to="{ name: 'TaskLogs', params: { name: selectedNode.taskName } }"
-          >查看节点日志</router-link
+          >{{ t("graph.viewLogs") }}</router-link
         >
       </div>
     </GlassContainer>
@@ -135,6 +154,7 @@ import GlassContainer from "@/components/GlassContainer.vue";
 import GlassButton from "@/components/GlassButton.vue";
 import { ref, computed, watch, nextTick, onMounted, useId } from "vue";
 import { layoutWorkflow, NODE_WIDTH, NODE_HEIGHT } from "@/workflow/layout";
+import { t } from "@/i18n";
 
 const props = defineProps({ graph: { type: Object, default: () => ({}) } });
 const phases = ["Pending", "Running", "Succeeded", "Failed", "Skipped"];

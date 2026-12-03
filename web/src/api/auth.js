@@ -1,4 +1,5 @@
 import { computed, readonly, ref } from 'vue'
+import { localizedError } from './error.js'
 
 // 凭据只在当前页面内存中保留，不写入 URL 或浏览器持久化存储。
 const token = ref('')
@@ -13,7 +14,7 @@ export const hasAuthToken = computed(() => token.value !== '')
 export function setAuthToken(value) {
   const next = value.trim()
   if (next && !/^[a-zA-Z0-9._~+/-]+=*$/.test(next)) {
-    throw new Error('请输入原始 Token，不要包含 Bearer 前缀或空白字符')
+    throw localizedError('errors.invalidToken')
   }
   for (const controller of requests) controller.abort()
   requests.clear()

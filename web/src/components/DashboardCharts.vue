@@ -1,13 +1,22 @@
 <template>
   <div class="dashboard-charts">
     <GlassContainer as="section" class="chart-panel">
-      <div class="panel-heading"><h2>执行趋势</h2><span>全部记录</span></div>
+      <div class="panel-heading">
+        <h2>{{ t("charts.trendTitle") }}</h2>
+        <span>{{ t("charts.allRecords") }}</span>
+      </div>
       <div v-if="loading || !loaded || !trend.length" class="chart-placeholder">
-        {{ loading ? '加载中…' : loaded ? '暂无执行记录' : '暂无数据' }}
+        {{
+          loading
+            ? t("common.loading")
+            : loaded
+              ? t("charts.noExecutionRecords")
+              : t("charts.noData")
+        }}
       </div>
       <div v-else ref="trendHost" class="trend-chart">
         <svg :viewBox="`0 0 ${plot.width} 230`" class="trend-svg"
-          role="group" aria-label="成功与失败次数的历史执行趋势图"
+          role="group" :aria-label="t('charts.trendAria')"
           @pointermove="inspectPoint" @pointerleave="active = -1">
           <g v-for="tick in plot.ticks" :key="tick.value" class="chart-axis">
             <line :x1="plot.left" :x2="plot.right" :y1="tick.y" :y2="tick.y" />
@@ -20,9 +29,22 @@
               {{ point.date.slice(5) }}
             </text>
             <circle :cx="point.x" :cy="point.successY" r="10" fill="transparent" tabindex="0"
-              role="img" :aria-label="`${point.date}，成功 ${point.succeeded}，失败 ${point.failed}`"
+              role="img"
+              :aria-label="
+                t('charts.pointAria', {
+                  date: point.date,
+                  succeeded: point.succeeded,
+                  failed: point.failed,
+                })
+              "
               @focus="active = index" @blur="active = -1" @keydown="pointKey($event, index)">
-              <title>{{ point.date }}：成功 {{ point.succeeded }}，失败 {{ point.failed }}</title>
+              <title>{{
+                t("charts.pointTitle", {
+                  date: point.date,
+                  succeeded: point.succeeded,
+                  failed: point.failed,
+                })
+              }}</title>
             </circle>
           </template>
           <path v-if="showSuccess" :d="plot.successPath" class="trend-success" />
@@ -38,32 +60,45 @@
         <GlassContainer v-if="activePoint" class="chart-tooltip" role="status"
           :style="{ left: `${Math.min(100 - 60, Math.max(0, activePoint.x / plot.width * 100 - 10))}%` }">
           <strong>{{ activePoint.date }}</strong>
-          <span>成功 {{ activePoint.succeeded }} · 失败 {{ activePoint.failed }}</span>
+          <span
+            >{{ t("charts.success") }} {{ activePoint.succeeded }} ·
+            {{ t("charts.failure") }} {{ activePoint.failed }}</span
+          >
         </GlassContainer>
-        <div class="trend-legend" aria-label="趋势图系列">
+        <div class="trend-legend" :aria-label="t('charts.seriesAria')">
           <button type="button" :aria-pressed="showSuccess" @click="showSuccess = !showSuccess">
-            <i class="success-key" />成功
+            <i class="success-key" />{{ t("charts.success") }}
           </button>
           <button type="button" :aria-pressed="showFailure" @click="showFailure = !showFailure">
-            <i class="failure-key" />失败
+            <i class="failure-key" />{{ t("charts.failure") }}
           </button>
         </div>
       </div>
     </GlassContainer>
     <GlassContainer as="section" class="chart-panel type-panel">
-      <div class="panel-heading"><h2>任务类型</h2></div>
+      <div class="panel-heading">
+        <h2>{{ t("charts.typeTitle") }}</h2>
+      </div>
       <div class="type-chart-wrap">
-        <svg viewBox="0 0 156 156" class="type-chart" role="group" aria-label="任务类型分布图">
+        <svg
+          viewBox="0 0 156 156"
+          class="type-chart"
+          role="group"
+          :aria-label="t('charts.typeAria')"
+        >
           <circle cx="78" cy="78" r="66" class="donut-track" />
           <circle v-for="segment in segments" :key="segment.key" cx="78" cy="78" r="66"
             fill="none" :stroke-width="segment.width" stroke-linecap="round" :stroke="segment.color" pathLength="100"
             :stroke-dasharray="`${segment.length} ${100 - segment.length}`"
             :stroke-dashoffset="-segment.offset" transform="rotate(-90 78 78)"
-            tabindex="0" role="img" :aria-label="`${segment.label}：${segment.value} 个，${Math.round(segment.percent)}%`">
-            <title>{{ segment.label }}：{{ segment.value }} 个（{{ Math.round(segment.percent) }}%）</title>
+            tabindex="0" role="img" :aria-label="segmentAria(segment)">
+            <title>{{ segmentTitle(segment) }}</title>
           </circle>
         </svg>
-        <div class="donut-center"><strong>{{ loaded ? stats.total : '—' }}</strong><span>全部任务</span></div>
+        <div class="donut-center">
+          <strong>{{ loaded ? stats.total : "—" }}</strong
+          ><span>{{ t("charts.allTasks") }}</span>
+        </div>
       </div>
       <div class="type-legend">
         <div v-for="item in typeItems" :key="item.key">
@@ -122,6 +157,7 @@ export function typeSegments(stats) {
 <script setup>
 import { computed, onUnmounted, ref, watch } from 'vue';
 import GlassContainer from './GlassContainer.vue';
+import { plural, t } from '@/i18n';
 const props = defineProps({ stats: { type: Object, required: true }, trend: { type: Array, default: () => [] }, loading: Boolean, loaded: Boolean });
 const trendHost = ref(null), width = ref(600), active = ref(-1), showSuccess = ref(true), showFailure = ref(true);
 const plot = computed(() => trendGeometry(props.trend, width.value));
@@ -149,5 +185,21 @@ function pointKey(event, index) {
     event.key === 'ArrowRight' ? Math.min(points.length - 1, index + 1) : event.key === 'ArrowLeft' ? Math.max(0, index - 1) : -1;
   if (next >= 0) { event.preventDefault(); points[next].focus(); }
   else if (event.key === 'Escape') active.value = -1;
+}
+function segmentAria(segment) {
+  return t('charts.typeSegmentAria', {
+    label: segment.label,
+    count: segment.value,
+    taskNoun: plural('common.taskNoun', segment.value),
+    percent: Math.round(segment.percent),
+  });
+}
+function segmentTitle(segment) {
+  return t('charts.typeSegmentTitle', {
+    label: segment.label,
+    count: segment.value,
+    taskNoun: plural('common.taskNoun', segment.value),
+    percent: Math.round(segment.percent),
+  });
 }
 </script>

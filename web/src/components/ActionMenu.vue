@@ -1,7 +1,7 @@
 <template>
   <GlassButton
     ref="trigger"
-    :label="label"
+    :label="buttonLabel"
     :disabled="unavailable"
     aria-haspopup="menu"
     :aria-expanded="open"
@@ -13,7 +13,7 @@
     :id="menuId"
     :open="open"
     :anchor="trigger"
-    :label="label"
+    :label="buttonLabel"
     :focus-last="focusLast"
     role="menu"
     panel-class="action-menu-items"
@@ -39,14 +39,16 @@
 import { computed, ref, useId, watch } from "vue";
 import GlassButton from "./GlassButton.vue";
 import PopupPanel from "./PopupPanel.vue";
+import { t } from "@/i18n";
 const props = defineProps({
-  label: { type: String, default: "更多" },
+  label: { type: String, default: "" },
   items: { type: Array, required: true },
 });
 const trigger = ref(null),
   open = ref(false),
   focusLast = ref(false);
 const menuId = `actions-${useId()}`;
+const buttonLabel = computed(() => props.label || t("common.more"));
 const unavailable = computed(() => props.items.every((item) => item.disabled));
 watch(unavailable, (disabled) => {
   if (disabled) open.value = false;

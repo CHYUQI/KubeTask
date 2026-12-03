@@ -1,5 +1,6 @@
 import {
   buttonFrame,
+  buttonDragOverscan,
   packButtonFrames,
   configureButton,
 } from "./button-material.js";
@@ -97,6 +98,7 @@ function layout() {
         entry.description.width,
         entry.description.height,
         types.DEFAULT_SHADOW,
+        buttonDragOverscan(entry.description),
       ),
     ),
   );

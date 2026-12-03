@@ -1,50 +1,54 @@
 <template>
   <div class="task-list">
-    <PageHeading title="任务"
-      ><GlassButton label="创建任务" tone="accent" to="/tasks/create"
+    <PageHeading :title="t('tasks.title')"
+      ><GlassButton :label="t('tasks.create')" tone="accent" to="/tasks/create"
     /></PageHeading>
     <div class="filters">
       <div class="filter-fields">
         <BaseSelect
           v-model="filterType"
-          label="任务类型"
+          :label="t('tasks.typeFilter')"
           :options="taskTypeFilters"
           :disabled="loading"
           @change="fetchTasks(1)"
         />
         <BaseSelect
           v-model="filterPhase"
-          label="任务状态"
+          :label="t('tasks.statusFilter')"
           :options="taskPhases"
           :disabled="loading"
           @change="fetchTasks(1)"
         />
       </div>
       <div class="filter-actions">
-        <span class="filter-caption">{{ total }} 个任务</span>
+        <span class="filter-caption">{{
+          plural("common.taskCount", total)
+        }}</span>
         <GlassButton
-          label="刷新"
+          :label="t('common.refresh')"
           :disabled="loading"
           @click="fetchTasks(page)"
         />
       </div>
     </div>
-    <div v-if="loading" class="loading">加载中…</div>
+    <div v-if="loading" class="loading">{{ t("common.loading") }}</div>
     <NoCluster v-else-if="clusterError" :message="clusterError" />
     <template v-else>
-      <GlassContainer as="p" v-if="error" class="error-msg" role="alert">{{ error }}</GlassContainer>
+      <GlassContainer as="p" v-if="error" class="error-msg" role="alert">{{
+        formatError(error)
+      }}</GlassContainer>
       <GlassContainer v-if="tasks.length" class="table-panel">
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>名称</th>
-                <th>类型</th>
-                <th>状态</th>
-                <th>镜像</th>
-                <th>上次执行</th>
-                <th>成功 / 失败</th>
-                <th>操作</th>
+                <th>{{ t("tasks.name") }}</th>
+                <th>{{ t("tasks.type") }}</th>
+                <th>{{ t("tasks.status") }}</th>
+                <th>{{ t("tasks.image") }}</th>
+                <th>{{ t("tasks.lastRun") }}</th>
+                <th>{{ t("tasks.successFailure") }}</th>
+                <th>{{ t("tasks.actions") }}</th>
               </tr>
             </thead>
             <tbody>
@@ -85,30 +89,32 @@
                       name: 'TaskDetail',
                       params: { name: task.metadata.name },
                     }"
-                    :aria-label="'查看 ' + task.metadata.name + ' 详情'"
-                    >查看</router-link
+                    :aria-label="
+                      t('tasks.viewDetails', { name: task.metadata.name })
+                    "
+                    >{{ t("common.view") }}</router-link
                   >
                   <button
                     :disabled="acting === task.metadata.name"
                     @click="doTrigger(task)"
-                    title="触发"
-                    aria-label="触发任务"
+                    :title="t('tasks.trigger')"
+                    :aria-label="t('tasks.triggerTask')"
                   >
                     <AppIcon name="play" /></button
                   ><button
                     v-if="task.spec?.suspend"
                     :disabled="acting === task.metadata.name"
                     @click="doResume(task)"
-                    title="恢复"
-                    aria-label="恢复任务"
+                    :title="t('tasks.resume')"
+                    :aria-label="t('tasks.resumeTask')"
                   >
                     <AppIcon name="refresh" /></button
                   ><button
                     v-else
                     :disabled="acting === task.metadata.name"
                     @click="doSuspend(task)"
-                    title="暂停"
-                    aria-label="暂停任务"
+                    :title="t('tasks.pause')"
+                    :aria-label="t('tasks.pauseTask')"
                   >
                     <AppIcon name="pause" /></button
                   ><router-link
@@ -117,15 +123,15 @@
                       params: { name: task.metadata.name },
                     }"
                     class="btn-link"
-                    title="日志"
-                    aria-label="查看日志"
+                    :title="t('tasks.logs')"
+                    :aria-label="t('tasks.viewLogs')"
                     ><AppIcon name="logs" /></router-link
                   ><button
                     :disabled="acting === task.metadata.name"
                     @click="doDelete(task)"
                     class="danger"
-                    title="删除"
-                    aria-label="删除任务"
+                    :title="t('tasks.delete')"
+                    :aria-label="t('tasks.deleteTask')"
                   >
                     <AppIcon name="trash" />
                   </button>
@@ -136,14 +142,21 @@
         </div>
       </GlassContainer>
       <GlassContainer v-else-if="!error" class="empty">
-        暂无任务。<router-link to="/tasks/create">创建任务</router-link>
+        {{ t("tasks.empty")
+        }}<router-link to="/tasks/create">{{ t("tasks.createNow") }}</router-link>
       </GlassContainer>
       <div v-if="total > PAGE_SIZE" class="pager">
         <button :disabled="page <= 1" @click="fetchTasks(page - 1)">
-          上一页</button
-        ><span>{{ page }} / {{ totalPages }} · 共 {{ total }} 条</span
+          {{ t("common.previousPage") }}</button
+        ><span>{{
+          t("common.pageSummary", {
+            page,
+            pages: totalPages,
+            count: total,
+          })
+        }}</span
         ><button :disabled="page >= totalPages" @click="fetchTasks(page + 1)">
-          下一页
+          {{ t("common.nextPage") }}
         </button>
       </div>
     </template>
@@ -161,13 +174,14 @@ import { taskTypeFilters, taskPhases } from "@/components/select-options.js";
 import { api } from "@/api";
 import { useClusterStatus } from "@/composables/cluster";
 import NoCluster from "@/components/NoCluster.vue";
+import { errorState, formatDate, formatError, plural, t } from "@/i18n";
 
 const { clusterError, handleApiError } = useClusterStatus();
 
 const PAGE_SIZE = 10;
 
 const loading = ref(true);
-const error = ref("");
+const error = ref(null);
 const acting = ref("");
 const tasks = ref([]);
 const page = ref(1);
@@ -200,38 +214,39 @@ async function fetchTasks(p) {
     page.value = data.page || p;
   } catch (e) {
     if (handleApiError(e) !== null) {
-      error.value = "加载任务列表失败: " + handleApiError(e);
+      error.value = errorState("tasks.loadFailed", e);
     }
   } finally {
     loading.value = false;
   }
 }
 
-async function doAction(t, action) {
-  acting.value = t.metadata.name;
+async function doAction(task, action) {
+  acting.value = task.metadata.name;
   try {
-    await action(t);
+    await action(task);
     await fetchTasks(page.value);
   } catch (e) {
-    error.value = "操作失败: " + e.message;
+    error.value = errorState("tasks.actionFailed", e);
   } finally {
     acting.value = "";
   }
 }
 
-function doTrigger(t) {
-  if (!confirm("确认触发 " + t.metadata.name + "？")) return;
-  doAction(t, (t) => api.triggerTask(t.metadata.name));
+function doTrigger(task) {
+  if (!confirm(t("tasks.confirmTrigger", { name: task.metadata.name })))
+    return;
+  doAction(task, (item) => api.triggerTask(item.metadata.name));
 }
-function doSuspend(t) {
-  doAction(t, (t) => api.suspendTask(t.metadata.name));
+function doSuspend(task) {
+  doAction(task, (item) => api.suspendTask(item.metadata.name));
 }
-function doResume(t) {
-  doAction(t, (t) => api.resumeTask(t.metadata.name));
+function doResume(task) {
+  doAction(task, (item) => api.resumeTask(item.metadata.name));
 }
-function doDelete(t) {
-  if (!confirm("确认删除 " + t.metadata.name + "？")) return;
-  doAction(t, (t) => api.deleteTask(t.metadata.name));
+function doDelete(task) {
+  if (!confirm(t("tasks.confirmDelete", { name: task.metadata.name }))) return;
+  doAction(task, (item) => api.deleteTask(item.metadata.name));
 }
 
 function phaseClass(phase) {
@@ -245,13 +260,7 @@ function phaseClass(phase) {
   return map[phase] || "pending";
 }
 
-function formatTime(t) {
-  if (!t) return "-";
-  return new Date(t).toLocaleString("zh-CN", {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+function formatTime(time) {
+  return formatDate(time);
 }
 </script>

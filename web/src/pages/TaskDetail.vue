@@ -3,56 +3,65 @@
     <PageHeading
       :title="String(route.params.name)"
       back-to="/tasks"
-      back-label="任务"
+      :back-label="t('nav.tasks')"
     >
       <template v-if="task && !loading">
         <GlassButton
-          label="触发"
+          :label="t('taskDetail.trigger')"
           tone="accent"
           @click="doTrigger"
           :disabled="acting"
         />
         <GlassButton
-          label="查看日志"
+          :label="t('taskDetail.viewLogs')"
           :to="'/tasks/' + task.metadata.name + '/logs'"
         />
         <ActionMenu
           :items="[
             {
-              label: task.spec?.suspend ? '恢复' : '暂停',
+              label: task.spec?.suspend
+                ? t('taskDetail.resume')
+                : t('taskDetail.pause'),
               disabled: acting,
               action: task.spec?.suspend ? doResume : doSuspend,
             },
-            { label: '删除', danger: true, disabled: acting, action: doDelete },
+            {
+              label: t('taskDetail.delete'),
+              danger: true,
+              disabled: acting,
+              action: doDelete,
+            },
           ]"
         />
       </template>
     </PageHeading>
-    <div v-if="loading" class="loading">加载中...</div>
+    <div v-if="loading" class="loading">{{ t("common.loading") }}</div>
     <NoCluster v-else-if="clusterError" :message="clusterError" />
-    <GlassContainer v-else-if="error" class="error-msg">{{ error }}</GlassContainer>
+    <GlassContainer v-else-if="error" class="error-msg">{{
+      formatError(error)
+    }}</GlassContainer>
 
     <template v-else-if="task">
       <div class="row">
         <!-- 基本信息 -->
         <GlassContainer class="card">
-          <h2>基本信息</h2>
+          <h2>{{ t("taskDetail.basicInfo") }}</h2>
           <dl>
-            <dt>类型</dt>
+            <dt>{{ t("taskDetail.type") }}</dt>
             <dd>
               <span class="tag type">{{ task.spec?.type }}</span>
             </dd>
-            <dt>状态</dt>
+            <dt>{{ t("taskDetail.status") }}</dt>
             <dd>
               <span class="tag" :class="phaseClass(task.status?.phase)">{{
                 task.status?.phase || "Pending"
               }}</span>
             </dd>
-            <dt>镜像</dt>
+            <dt>{{ t("taskDetail.image") }}</dt>
             <dd>
               <code>{{ task.spec?.image }}</code>
             </dd>
-            <dt v-if="task.spec?.command">命令</dt>
+            <dt v-if="task.spec?.command">{{ t("taskDetail.command") }}</dt>
             <dd v-if="task.spec?.command">
               <code>{{ task.spec.command.join(" ") }}</code>
             </dd>
@@ -60,21 +69,25 @@
             <dd v-if="task.spec?.schedule">
               <code>{{ task.spec.schedule }}</code>
             </dd>
-            <dt v-if="task.spec?.delay">延迟</dt>
+            <dt v-if="task.spec?.delay">{{ t("taskDetail.delay") }}</dt>
             <dd v-if="task.spec?.delay">
               <code>{{ task.spec.delay }}</code>
             </dd>
-            <dt>成功</dt>
+            <dt>{{ t("taskDetail.success") }}</dt>
             <dd class="green">{{ task.status?.succeeded || 0 }}</dd>
-            <dt>失败</dt>
+            <dt>{{ t("taskDetail.failed") }}</dt>
             <dd class="red">{{ task.status?.failed || 0 }}</dd>
-            <dt>创建时间</dt>
+            <dt>{{ t("taskDetail.created") }}</dt>
             <dd>{{ formatTime(task.metadata.creationTimestamp) }}</dd>
-            <dt v-if="task.status?.lastStartTime">上次执行</dt>
+            <dt v-if="task.status?.lastStartTime">
+              {{ t("taskDetail.lastRun") }}
+            </dt>
             <dd v-if="task.status?.lastStartTime">
               {{ formatTime(task.status.lastStartTime) }}
             </dd>
-            <dt v-if="task.status?.lastCompletionTime">上次完成</dt>
+            <dt v-if="task.status?.lastCompletionTime">
+              {{ t("taskDetail.lastCompleted") }}
+            </dt>
             <dd v-if="task.status?.lastCompletionTime">
               {{ formatTime(task.status.lastCompletionTime) }}
             </dd>
@@ -93,15 +106,15 @@
         class="card"
         v-if="task.status?.executionHistory?.length"
       >
-        <h2>执行历史</h2>
+        <h2>{{ t("taskDetail.executionHistory") }}</h2>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Job</th>
-                <th>开始时间</th>
-                <th>结束时间</th>
-                <th>结果</th>
+                <th>{{ t("taskDetail.job") }}</th>
+                <th>{{ t("taskDetail.startTime") }}</th>
+                <th>{{ t("taskDetail.endTime") }}</th>
+                <th>{{ t("taskDetail.result") }}</th>
               </tr>
             </thead>
             <tbody>
@@ -138,13 +151,14 @@ import NoCluster from "@/components/NoCluster.vue";
 import PageHeading from "@/components/PageHeading.vue";
 import GlassButton from "@/components/GlassButton.vue";
 import ActionMenu from "@/components/ActionMenu.vue";
+import { errorState, formatDate, formatError, t } from "@/i18n";
 
 const route = useRoute();
 const router = useRouter();
 const { clusterError, handleApiError } = useClusterStatus();
 
 const loading = ref(true);
-const error = ref("");
+const error = ref(null);
 const acting = ref(false);
 const task = ref(null);
 
@@ -173,7 +187,8 @@ async function fetchTask() {
   try {
     task.value = await api.getTask(route.params.name);
   } catch (e) {
-    if (handleApiError(e) !== null) error.value = "加载失败: " + e.message;
+    if (handleApiError(e) !== null)
+      error.value = errorState("taskDetail.loadFailed", e);
   } finally {
     loading.value = false;
   }
@@ -185,7 +200,8 @@ async function doAction(action) {
     await action();
     await fetchTask();
   } catch (e) {
-    if (handleApiError(e) !== null) error.value = "操作失败: " + e.message;
+    if (handleApiError(e) !== null)
+      error.value = errorState("taskDetail.actionFailed", e);
   } finally {
     acting.value = false;
   }
@@ -200,7 +216,7 @@ function doResume() {
   doAction(() => api.resumeTask(route.params.name));
 }
 function doDelete() {
-  if (!confirm("确认删除？")) return;
+  if (!confirm(t("taskDetail.confirmDelete"))) return;
   doAction(async () => {
     await api.deleteTask(route.params.name);
     router.push("/tasks");
@@ -218,14 +234,7 @@ function phaseClass(phase) {
   return map[phase] || "pending";
 }
 
-function formatTime(t) {
-  if (!t) return "-";
-  return new Date(t).toLocaleString("zh-CN", {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+function formatTime(time) {
+  return formatDate(time, true);
 }
 </script>

@@ -1,5 +1,6 @@
 import { beginAuthRequest } from './auth.js'
 import { API_BASE, REQUEST_TIMEOUT, checkAPIResponse } from './http.js'
+import { localizedError } from './error.js'
 
 async function request(url, options = {}) {
   const scope = beginAuthRequest()
@@ -22,10 +23,10 @@ async function request(url, options = {}) {
     controller.signal.throwIfAborted()
     if (!text) return {}
     try { return JSON.parse(text) } catch (_) {
-      throw new Error('非 JSON 响应: ' + text.slice(0, 100))
+      throw localizedError('errors.nonJson', { preview: text.slice(0, 100) })
     }
   } catch (e) {
-    if (timedOut) throw new Error('请求超时')
+    if (timedOut) throw localizedError('errors.timeout')
     throw e
   } finally {
     clearTimeout(timer)

@@ -130,12 +130,12 @@ The script installs k3s, builds and imports the image, runs `helm upgrade --inst
 
 ```bash
 # 1. Build the image
-docker build -t kubetask/controller:v0.1.0 .
+docker build -t kubetask/controller:v0.2.0 .
 
 # 2. Install
 helm install kubetask ./charts/kubetask \
   --set image.repository=kubetask/controller \
-  --set image.tag=v0.1.0 \
+  --set image.tag=v0.2.0 \
   --set image.pullPolicy=Never
 
 # 3. Access the Web UI and API (same port)
@@ -414,7 +414,7 @@ helm upgrade --install kubetask ./charts/kubetask --namespace default \
   --set webhook.existingSecret.name=kubetask-webhook
 ```
 
-The default Secret key is `url`; override it with `webhook.existingSecret.key`. The chart does not create the Secret. Restart Pods after configuration changes and use a newly built image containing this implementation; the chart's default image tag remains `v0.1.0`.
+The default Secret key is `url`; override it with `webhook.existingSecret.key`. The chart does not create the Secret. Restart Pods after configuration changes and use a newly built image containing this implementation; the chart's default image tag is `v0.2.0`.
 
 To relay alerts to a WeCom group robot, provide its webhook URL in the `WECOM_WEBHOOK_URL` environment variable and run `python deploy/wecom_relay.py`. On the same host, set KubeTask's `webhook-url` to `http://127.0.0.1:8090/hooks/kubetask`. For a cluster deployment, bind the [relay](deploy/wecom_relay.py) to a trusted internal interface with `--host` and configure a URL reachable from the KubeTask Pod.
 

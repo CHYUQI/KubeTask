@@ -1,5 +1,6 @@
 import { beginAuthRequest } from './auth.js'
 import { API_BASE, REQUEST_TIMEOUT, checkAPIResponse } from './http.js'
+import { localizedError } from './error.js'
 
 // 原生 EventSource 不支持 Authorization 请求头，用 fetch 保持原有 SSE 协议。
 export async function streamTaskLogs(name, { tail, follow, signal, onMessage }) {
@@ -22,13 +23,13 @@ export async function streamTaskLogs(name, { tail, follow, signal, onMessage }) 
     controller.signal.throwIfAborted()
     await checkAPIResponse(response, scope)
     if (response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'text/event-stream' || !response.body) {
-      throw new Error('日志服务未返回 SSE 日志流')
+      throw localizedError('errors.sseUnsupported')
     }
     clearTimeout(timer)
     await readSSE(response.body, controller.signal, onMessage)
     // Pod 自然结束时，follow=true 的日志响应也可能正常 EOF。
   } catch (error) {
-    if (timedOut) throw new Error('日志流连接超时')
+    if (timedOut) throw localizedError('errors.sseTimeout')
     throw error
   } finally {
     clearTimeout(timer)

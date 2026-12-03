@@ -1,6 +1,6 @@
 # KubeTask Web UI
 
-最后核对：2026-11-05。Vue 3 + Vite + Vue Router + 原生 SVG 图表 + Dagre；生产静态资源由 Gin 与 REST API 在 8080 同端口提供。当前检查结果见 [项目状态](../docs/PROJECT_STATUS.md)。
+最后核对：2026-12-02。Vue 3 + Vite + Vue Router + 原生 SVG 图表 + Dagre；生产静态资源由 Gin 与 REST API 在 8080 同端口提供。当前检查结果见 [项目状态](../docs/PROJECT_STATUS.md)。
 
 ## 开发与构建
 
@@ -38,6 +38,8 @@ Dockerfile 自动执行 `npm ci` / `npm run build` 并把 `dist/` 复制到镜�
 
 Workflow 子 Task 出现在任务列表和统计中是预期行为。API 与领域语义以 [API 文档](../docs/API.md) 和后端代码为准。
 
+界面支持中文与英文即时切换。左下角固定悬浮的液态玻璃按钮显示目标语言缩写（中文界面为 `EN`，英文界面为 `ZH`），完整名称保留在提示与无障碍标签中；选择写入 `localStorage`，刷新后保持，Token 仍只保存在内存。文案字典位于 `src/i18n/`，语言组件 `LanguageSwitch` 复用现有 WebGL `GlassButton` 材质。
+
 ## 认证与请求
 
 `src/api/index.js` 为普通业务请求入口，`auth.js` 管理页面内存中的 Token 与请求取消，`http.js` 处理通用错误，`logs.js` 使用 fetch 流式读取 SSE，以支持 Authorization 请求头。
@@ -50,7 +52,7 @@ Workflow 子 Task 出现在任务列表和统计中是预期行为。API 与领�
 
 ## 验证
 
-`npm test` 使用 Node 原生测试，覆盖认证与请求取消、SSE 解码、DAG 布局、Workflow 创建请求、玻璃材质及表面缓存、图表 SVG 和日志格式化；本次 **39/39** 通过。生产构建通过，Dashboard 8.77 kB，最大 renderer 分块 268.72 kB，未出现大于 500 kB 的分块提示。构建与后端回归见 [项目状态](../docs/PROJECT_STATUS.md)。
+`npm test` 使用 Node 原生测试，覆盖认证与请求取消、SSE 解码、DAG 布局、Workflow 创建请求、玻璃材质及表面缓存、按钮扩展拖动边界与误触抑制、响应式 UI 契约、图表 SVG、日志格式化和中英文文案；本次 **46/46** 通过。生产构建通过，Dashboard 9.33 kB，最大 renderer 分块 268.72 kB，未出现大于 500 kB 的分块提示。构建与后端回归见 [项目状态](../docs/PROJECT_STATUS.md)。
 
 历史浏览器与集群验收见 [P2.1](../docs/P2.1_VERIFICATION.md) 和 [P2.2 前端认证](../docs/P2.2_FRONTEND_AUTH_VERIFICATION.md)。Node 单测与静态构建不代替浏览器或真实集群验收。
 

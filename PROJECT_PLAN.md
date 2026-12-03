@@ -2,7 +2,7 @@
 
 ## 项目计划书与实现进度
 
-最后核对：2026-11-07。MVP 与 P2.0/P2.1 已实现；P2.2 已实现认证、授权、Namespace 租户隔离、CI/CD API Key 和 Events 审计；P2.3 已实现通用 Webhook、SMTP 邮件和邮件模板，另有独立企微转发脚本。P2.2/P2.3 真实部署仍待验收。负载感知调度已移至 v0.3.0。当前 Chart/image 默认标签仍为 v0.1.0；历史节点保留当时的验收范围，最新结果见 [项目状态](docs/PROJECT_STATUS.md)。
+最后核对：2026-11-16。MVP 与 P2.0/P2.1 已实现；P2.2 已实现认证、授权、Namespace 租户隔离、CI/CD API Key 和 Events 审计；P2.3 已实现通用 Webhook、SMTP 邮件和邮件模板，另有独立企微转发脚本。P2.2/P2.3 真实部署仍待验收。负载感知调度已移至 v0.3.0。当前 Chart/image 默认标签为 v0.2.0；历史节点保留当时的验收范围，最新结果见 [项目状态](docs/PROJECT_STATUS.md)。
 
 ---
 
@@ -11,7 +11,7 @@
 | 项目 | 内容 |
 |------|------|
 | 项目名称 | KubeTask（智能云原生任务调度系统） |
-| 版本 | v0.1.0 为当前 Chart/image 默认标签，v0.2.0 规划进行中 |
+| 版本 | v0.2.0 为当前 Chart/image 默认标签；真实部署验收仍待完成 |
 | 开发语言 | Go 1.27.3 |
 | 核心目标 | 基于 Kubernetes 构建生产可用、易部署、智能调度的分布式任务调度平台，解决传统 CronJob 在企业中面临的可见性差、运维复杂、调度不智能、缺乏依赖编排等问题。 |
 | 项目定位 | **轻量级 + 可扩展 + 学习深度优先**，从零搭建每一行代码，适用于中小团队、边缘计算（k3s）、云原生学习与生产实践 |
@@ -567,11 +567,11 @@ go run ./cmd/main.go
 Linux / k3s 一键部署入口：`bash deploy/k3s/install.sh`。手动 Helm 路径：
 
 ```bash
-docker build -t kubetask/controller:v0.1.0 .
+docker build -t kubetask/controller:v0.2.0 .
 # image.pullPolicy=Never 要求先将镜像加载到每个目标节点运行时
 helm install kubetask ./charts/kubetask \
   --set image.repository=kubetask/controller \
-  --set image.tag=v0.1.0 \
+  --set image.tag=v0.2.0 \
   --set image.pullPolicy=Never
 kubectl port-forward svc/kubetask 8080:8080
 kubectl apply -f config/samples/kubetask_v1_task.yaml
@@ -630,4 +630,4 @@ kubectl apply -f config/samples/kubetask_v1_task.yaml
 
 ---
 
-> **进度**：v0.2.0 实现认证、多租户、Webhook、SMTP 邮件与模板，真实部署待验收；资源感知调度移至 v0.3.0 | **最后核对**：2026-11-07
+> **进度**：v0.2.0 实现认证、多租户、Webhook、SMTP 邮件与模板，真实部署待验收；Chart/image 默认标签已更新为 v0.2.0；资源感知调度移至 v0.3.0 | **最后核对**：2026-11-16

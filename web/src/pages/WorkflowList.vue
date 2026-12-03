@@ -1,43 +1,50 @@
 <template>
   <div class="workflow-list">
-    <PageHeading title="工作流"
-      ><GlassButton label="创建工作流" tone="accent" to="/workflows/create"
+    <PageHeading :title="t('workflows.title')"
+      ><GlassButton
+        :label="t('workflows.create')"
+        tone="accent"
+        to="/workflows/create"
     /></PageHeading>
     <div class="filters">
       <div class="filter-fields">
         <BaseSelect
           v-model="filterPhase"
-          label="工作流状态"
+          :label="t('workflows.statusFilter')"
           :options="workflowPhases"
           :disabled="loading"
           @change="fetchWorkflows(1)"
         />
       </div>
       <div class="filter-actions">
-        <span class="filter-caption">{{ total }} 个工作流</span>
+        <span class="filter-caption">{{
+          plural("common.workflowCount", total)
+        }}</span>
         <GlassButton
-          label="刷新"
+          :label="t('common.refresh')"
           :disabled="loading"
           @click="fetchWorkflows(page)"
         />
       </div>
     </div>
-    <div v-if="loading" class="loading">加载中…</div>
+    <div v-if="loading" class="loading">{{ t("common.loading") }}</div>
     <NoCluster v-else-if="clusterError" :message="clusterError" />
-    <GlassContainer as="p" v-else-if="error" class="error-msg" role="alert">{{ error }}</GlassContainer>
+    <GlassContainer as="p" v-else-if="error" class="error-msg" role="alert">{{
+      formatError(error)
+    }}</GlassContainer>
     <template v-else>
       <GlassContainer v-if="workflows.length" class="table-panel">
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>名称</th>
-                <th>状态</th>
-                <th>节点</th>
-                <th>并行上限</th>
-                <th>创建时间</th>
-                <th>开始时间</th>
-                <th>完成时间</th>
+                <th>{{ t("workflows.name") }}</th>
+                <th>{{ t("workflows.status") }}</th>
+                <th>{{ t("workflows.nodes") }}</th>
+                <th>{{ t("workflows.maxParallel") }}</th>
+                <th>{{ t("workflows.created") }}</th>
+                <th>{{ t("workflows.started") }}</th>
+                <th>{{ t("workflows.completed") }}</th>
               </tr>
             </thead>
             <tbody>
@@ -55,15 +62,19 @@
                   <span
                     class="tag"
                     :class="phaseClass(workflow.status?.phase)"
-                    >{{ workflow.status?.phase || "未初始化" }}</span
+                    >{{
+                      workflow.status?.phase || t("workflows.uninitialized")
+                    }}</span
                   ><span
                     v-if="workflow.metadata.deletionTimestamp"
                     class="deleting"
-                    >删除中</span
+                    >{{ t("workflows.deleting") }}</span
                   >
                 </td>
                 <td>{{ workflow.spec?.tasks?.length || 0 }}</td>
-                <td>{{ workflow.spec?.maxParallel || "不限" }}</td>
+                <td>
+                  {{ workflow.spec?.maxParallel || t("workflows.unlimited") }}
+                </td>
                 <td class="time-cell">
                   {{ formatTime(workflow.metadata.creationTimestamp) }}
                 </td>
@@ -79,20 +90,29 @@
         </div>
       </GlassContainer>
       <GlassContainer v-else class="empty">
-        {{ filterPhase ? "没有符合当前状态的工作流。" : "暂无工作流。"
+        {{
+          filterPhase
+            ? t("workflows.emptyFiltered")
+            : t("workflows.empty")
         }}<router-link v-if="!filterPhase" to="/workflows/create"
-          >创建工作流</router-link
+          >{{ t("workflows.createNow") }}</router-link
         >
       </GlassContainer>
       <div v-if="total > PAGE_SIZE" class="pager">
         <button :disabled="page <= 1" @click="fetchWorkflows(page - 1)">
-          上一页</button
-        ><span>{{ page }} / {{ totalPages }} · 共 {{ total }} 条</span
+          {{ t("common.previousPage") }}</button
+        ><span>{{
+          t("common.pageSummary", {
+            page,
+            pages: totalPages,
+            count: total,
+          })
+        }}</span
         ><button
           :disabled="page >= totalPages"
           @click="fetchWorkflows(page + 1)"
         >
-          下一页
+          {{ t("common.nextPage") }}
         </button>
       </div>
     </template>
@@ -108,11 +128,12 @@ import { workflowPhases } from "@/components/select-options.js";
 import { api } from "@/api";
 import { useClusterStatus } from "@/composables/cluster";
 import NoCluster from "@/components/NoCluster.vue";
+import { errorState, formatDate, formatError, plural, t } from "@/i18n";
 
 const PAGE_SIZE = 10;
 const { clusterError, handleApiError } = useClusterStatus();
 const loading = ref(true);
-const error = ref("");
+const error = ref(null);
 const workflows = ref([]);
 const filterPhase = ref("");
 const page = ref(1);
@@ -142,7 +163,8 @@ async function fetchWorkflows(p) {
     page.value = data.page || p;
   } catch (e) {
     const message = handleApiError(e);
-    if (message !== null) error.value = "加载工作流列表失败: " + message;
+    if (message !== null)
+      error.value = errorState("workflows.loadFailed", e);
   } finally {
     loading.value = false;
   }
@@ -160,12 +182,6 @@ function phaseClass(phase) {
 }
 
 function formatTime(value) {
-  if (!value) return "-";
-  return new Date(value).toLocaleString("zh-CN", {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatDate(value);
 }
 </script>

@@ -1,13 +1,14 @@
 <template>
   <GlassContainer class="no-cluster">
-    <h2>未连接 Kubernetes 集群</h2>
-    <p>{{ message }}</p>
+    <h2>{{ t("cluster.title") }}</h2>
+    <p>{{ message || t("cluster.noCluster") }}</p>
   </GlassContainer>
 </template>
 
 <script setup>
 import GlassContainer from "@/components/GlassContainer.vue";
+import { t } from "@/i18n";
 defineProps({
-  message: { type: String, default: "无法连接到后端服务" },
+  message: { type: String, default: "" },
 });
 </script>

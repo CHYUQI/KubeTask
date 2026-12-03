@@ -18,7 +18,7 @@
       @click="toggle"
       @keydown="triggerKeydown"
     >
-      <span class="select-value">{{ selected?.label || "请选择" }}</span>
+      <span class="select-value">{{ selected?.label || t("common.select") }}</span>
       <svg class="select-chevron" viewBox="0 0 16 16" aria-hidden="true">
         <path d="m5 6 3-3 3 3M5 10l3 3 3-3" />
       </svg>
@@ -71,6 +71,7 @@
 import { computed, nextTick, ref, useId, watch } from "vue";
 import GlassContainer from "./GlassContainer.vue";
 import PopupPanel from "./PopupPanel.vue";
+import { t } from "@/i18n";
 
 const props = defineProps({
   id: String,

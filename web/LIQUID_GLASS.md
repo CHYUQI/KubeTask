@@ -1,7 +1,7 @@
 # Liquid glass integration
 
-Review on 2026-11-05: the Vue adapters and the pinned renderer subset remain in use.
-The current Node suite passed 39 tests and the Vite production build succeeded.
+Review on 2026-12-02: the Vue adapters and the pinned renderer subset remain in use.
+The current Node suite passed 46 tests and the Vite production build succeeded.
 The measurements and validation scope are in the [project status](../docs/PROJECT_STATUS.md).
 The dated browser observations below are historical; this review did not repeat them.
 
@@ -21,11 +21,29 @@ No gradient backgrounds or promotional slogans are included.
 The navigation material uses the actual `LiquidGlassRenderer`, `buildBottomTabs` and `buildButtons`
 from [liquid-glass-webgl](https://github.com/martin65536/liquid-glass-webgl),
 the repository behind [the reference demo](https://glass.mt512.qzz.io/).
-The Vue adapters are `src/components/LiquidGlassNav.vue` and
-`src/components/GlassButton.vue`. They preserve semantic links/buttons,
+The Vue adapters are `src/components/LiquidGlassNav.vue`,
+`src/components/GlassButton.vue` and `src/components/LanguageSwitch.vue`. They preserve semantic links/buttons,
 lazy-load the original WebGL components, respect reduced motion, and dispose
 GPU resources when the page closes. Buttons share one upstream renderer
 across route changes; navigation retains its own renderer.
+
+The language switch renders through the same `GlassButton` adapter and remains
+fixed at the lower-left viewport edge. It changes the Chinese/English catalog,
+document language/title and date formatting without reloading the page. The
+selected locale is the only UI preference stored in localStorage; credentials
+remain memory-only. Navigation labels are rebuilt in the upstream foreground
+textures after a locale change.
+
+Buttons now capture the active pointer and keep upstream press/drag physics
+active beyond the visual rectangle, up to one short-side height on each edge.
+The offscreen button frame is enlarged by the same overscan so native shadows
+and highlights remain unclipped. Navigation interaction is unchanged.
+
+A movement threshold suppresses click after a deliberate button drag, while
+`touch-action: pan-y` preserves vertical page scrolling on touch devices.
+Application errors retain translation keys instead of a language-specific
+message, so visible errors update when the locale changes. Low-level API code
+does not import the UI message catalog.
 
 Upstream files are pinned to commit
 `0b90f9fc1cea8c7e59825f9aff1cbb96674b5b80` in

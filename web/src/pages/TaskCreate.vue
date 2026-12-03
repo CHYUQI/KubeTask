@@ -1,20 +1,29 @@
 <template>
   <div class="create-task page-compact">
-    <PageHeading title="创建任务" back-to="/tasks" back-label="任务" />
-    <GlassContainer v-if="error" class="error-msg">{{ error }}</GlassContainer>
+    <PageHeading
+      :title="t('taskForm.title')"
+      back-to="/tasks"
+      :back-label="t('nav.tasks')"
+    />
+    <GlassContainer v-if="error" class="error-msg">{{
+      formatError(error)
+    }}</GlassContainer>
     <NoCluster v-if="clusterError" :message="clusterError" />
 
     <div v-if="!clusterError" class="create-layout">
       <GlassContainer as="form" @submit.prevent="submit" class="form">
         <section class="form-section" aria-labelledby="task-basic-heading">
-          <h2 id="task-basic-heading">基本信息</h2>
+          <h2 id="task-basic-heading">{{ t("taskForm.basicInfo") }}</h2>
           <div class="form-row">
             <div class="form-group">
-              <label for="task-name">名称 <span class="opt">可选</span></label>
+              <label for="task-name"
+                >{{ t("taskForm.name") }}
+                <span class="opt">{{ t("common.optional") }}</span></label
+              >
               <input
                 id="task-name"
                 v-model="form.name"
-                placeholder="留空自动生成"
+                :placeholder="t('taskForm.autoGenerate')"
               />
             </div>
 
@@ -22,42 +31,44 @@
               <BaseSelect
                 id="task-type"
                 v-model="form.type"
-                label="类型"
+                :label="t('taskForm.type')"
                 :options="taskTypes"
               />
             </div>
           </div>
 
           <div class="form-group" v-if="form.type === 'Cron'">
-            <label for="task-schedule">Cron 表达式</label>
+            <label for="task-schedule">{{ t("taskForm.cronExpression") }}</label>
             <input
               id="task-schedule"
               v-model="form.schedule"
               placeholder="*/5 * * * *"
             />
-            <p class="hint">标准 5 字段：分 时 日 月 周</p>
+            <p class="hint">{{ t("taskForm.cronHint") }}</p>
           </div>
 
           <div class="form-group" v-if="form.type === 'Cron'">
             <BaseSelect
               id="task-concurrency"
               v-model="form.concurrencyPolicy"
-              label="并发策略"
+              :label="t('taskForm.concurrencyPolicy')"
               :options="concurrencyPolicies"
             />
           </div>
 
           <div class="form-group" v-if="form.type === 'Delay'">
-            <label for="task-delay">延迟时长</label>
+            <label for="task-delay">{{ t("taskForm.delayDuration") }}</label>
             <input id="task-delay" v-model="form.delay" placeholder="5m" />
-            <p class="hint">格式：30s / 5m / 1h</p>
+            <p class="hint">{{ t("taskForm.delayFormat") }}</p>
           </div>
         </section>
 
         <section class="form-section" aria-labelledby="task-container-heading">
-          <h2 id="task-container-heading">容器</h2>
+          <h2 id="task-container-heading">{{ t("taskForm.container") }}</h2>
           <div class="form-group">
-            <label for="task-image">镜像 <span class="req">*</span></label>
+            <label for="task-image"
+              >{{ t("taskForm.image") }} <span class="req">*</span></label
+            >
             <input
               id="task-image"
               v-model="form.image"
@@ -68,7 +79,7 @@
 
           <div class="form-row">
             <div class="form-group">
-              <label for="task-command">命令 Command</label>
+              <label for="task-command">{{ t("taskForm.command") }}</label>
               <input
                 id="task-command"
                 v-model="form.command"
@@ -76,7 +87,7 @@
               />
             </div>
             <div class="form-group">
-              <label for="task-args">参数 Args</label>
+              <label for="task-args">{{ t("taskForm.args") }}</label>
               <input
                 id="task-args"
                 v-model="form.args"
@@ -86,22 +97,25 @@
           </div>
 
           <div class="form-group">
-            <label for="task-env">环境变量 <span class="opt">可选</span></label>
+            <label for="task-env"
+              >{{ t("taskForm.env") }}
+              <span class="opt">{{ t("common.optional") }}</span></label
+            >
             <textarea
               id="task-env"
               v-model="form.envText"
               rows="3"
               placeholder="ENV=production&#10;LOG_LEVEL=debug"
             ></textarea>
-            <p class="hint">每行一个 key=value。</p>
+            <p class="hint">{{ t("taskForm.envHint") }}</p>
           </div>
         </section>
 
         <details class="form-disclosure">
-          <summary>运行选项</summary>
+          <summary>{{ t("taskForm.runtimeOptions") }}</summary>
           <div class="form-row form-row-three">
             <div class="form-group">
-              <label for="task-retries">失败重试次数</label>
+              <label for="task-retries">{{ t("taskForm.retries") }}</label>
               <input
                 id="task-retries"
                 v-model.number="form.backoffLimit"
@@ -110,7 +124,7 @@
               />
             </div>
             <div class="form-group">
-              <label for="task-deadline">超时时间 (秒)</label>
+              <label for="task-deadline">{{ t("taskForm.timeoutSeconds") }}</label>
               <input
                 id="task-deadline"
                 v-model.number="form.activeDeadlineSeconds"
@@ -119,7 +133,7 @@
               />
             </div>
             <div class="form-group">
-              <label for="task-ttl">完成后保留 (秒)</label>
+              <label for="task-ttl">{{ t("taskForm.ttlSeconds") }}</label>
               <input
                 id="task-ttl"
                 v-model.number="form.ttlSecondsAfterFinished"
@@ -134,7 +148,7 @@
           <GlassButton
             type="submit"
             tone="accent"
-            :label="submitting ? '创建中…' : '创建任务'"
+            :label="submitting ? t('common.creating') : t('tasks.create')"
             :disabled="submitting"
           />
         </div>
@@ -154,10 +168,11 @@ import { useRouter } from "vue-router";
 import { api } from "@/api";
 import { useClusterStatus } from "@/composables/cluster";
 import NoCluster from "@/components/NoCluster.vue";
+import { errorState, formatError, t } from "@/i18n";
 
 const router = useRouter();
 const { clusterError, handleApiError } = useClusterStatus();
-const error = ref("");
+const error = ref(null);
 const submitting = ref(false);
 
 const form = reactive({
@@ -177,15 +192,15 @@ const form = reactive({
 
 async function submit() {
   if (!form.image.trim()) {
-    error.value = "镜像为必填字段";
+    error.value = errorState("taskForm.imageRequired");
     return;
   }
   if (form.type === "Cron" && !form.schedule.trim()) {
-    error.value = "Cron 类型需要填写 Cron 表达式";
+    error.value = errorState("taskForm.cronRequired");
     return;
   }
   if (form.type === "Delay" && !form.delay.trim()) {
-    error.value = "Delay 类型需要填写延迟时长";
+    error.value = errorState("taskForm.delayRequired");
     return;
   }
 
@@ -228,7 +243,7 @@ async function submit() {
     router.push("/tasks");
   } catch (e) {
     if (handleApiError(e) !== null) {
-      error.value = "创建失败: " + handleApiError(e);
+      error.value = errorState("taskForm.createFailed", e);
     }
   } finally {
     submitting.value = false;

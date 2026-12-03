@@ -130,12 +130,12 @@ bash deploy/k3s/install.sh
 
 ```bash
 # 1. 构建镜像
-docker build -t kubetask/controller:v0.1.0 .
+docker build -t kubetask/controller:v0.2.0 .
 
 # 2. 安装
 helm install kubetask ./charts/kubetask \
   --set image.repository=kubetask/controller \
-  --set image.tag=v0.1.0 \
+  --set image.tag=v0.2.0 \
   --set image.pullPolicy=Never
 
 # 3. 访问 Web UI 与 API（同一端口）
@@ -415,7 +415,7 @@ helm upgrade --install kubetask ./charts/kubetask --namespace default \
   --set webhook.existingSecret.name=kubetask-webhook
 ```
 
-Secret 默认 key 为 `url`，可用 `webhook.existingSecret.key` 修改；Chart 不代建 Secret。配置变更后重启 Pod，已有部署也需要先使用包含通知实现的新构建镜像，Chart 默认镜像标签仍是 `v0.1.0`。
+Secret 默认 key 为 `url`，可用 `webhook.existingSecret.key` 修改；Chart 不代建 Secret。配置变更后重启 Pod，已有部署也需要先使用包含通知实现的新构建镜像，Chart 默认镜像标签为 `v0.2.0`。
 
 如需通过企业微信群机器人收取告警，可先用独立的 [企微转发脚本](deploy/wecom_relay.py)。通过环境变量 `WECOM_WEBHOOK_URL` 注入群机器人地址，然后运行 `python deploy/wecom_relay.py`。在同一台机器上，将 KubeTask 的 `webhook-url` 指向 `http://127.0.0.1:8090/hooks/kubetask`。如果 KubeTask 在集群内，使用 `--host` 配置监听地址，并填写 KubeTask Pod 可访问的内网 URL。脚本默认只监听本机，供可信调用方使用。
 

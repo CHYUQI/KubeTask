@@ -3,16 +3,33 @@ import { shadowBboxCss } from "../vendor/liquid-glass-webgl/renderer/methods-ren
 
 // Touch/pen implicitly capture pointers and can report positions far outside
 // the DOM button. Keep the upstream drag transform within its allocated frame.
-export function buttonPointerPosition(bounds, point) {
+export function buttonDragOverscan(bounds) {
+  return Math.ceil(Math.min(bounds.width, bounds.height));
+}
+
+export function buttonDragExceeded(start, point, threshold = 6) {
+  return (
+    Math.abs(point.clientX - start.x) >= threshold ||
+    Math.abs(point.clientY - start.y) >= threshold
+  );
+}
+
+export function buttonPointerPosition(bounds, point, overscan = 0) {
   return {
-    x: Math.max(0, Math.min(bounds.width, point.clientX - bounds.left)),
-    y: Math.max(0, Math.min(bounds.height, point.clientY - bounds.top)),
+    x: Math.max(
+      -overscan,
+      Math.min(bounds.width + overscan, point.clientX - bounds.left),
+    ),
+    y: Math.max(
+      -overscan,
+      Math.min(bounds.height + overscan, point.clientY - bounds.top),
+    ),
   };
 }
 
 // Only layout and application labels are adapted here. Optical parameters,
 // shadows, foreground drawing and press physics stay in the upstream source.
-export function buttonFrame(width, height, shadow) {
+export function buttonFrame(width, height, shadow, overscan = 0) {
   const element = {
     kind: "button",
     isInteractive: true,
@@ -24,8 +41,8 @@ export function buttonFrame(width, height, shadow) {
   // Measure the original transform and shadow, including spring overshoot
   // and dragging across the button. No guessed CSS shadow or 16px crop.
   for (const pressProgress of [0, 1.25]) {
-    for (const dragX of [-width, 0, width]) {
-      for (const dragY of [-height, 0, height]) {
+    for (const dragX of [-overscan, 0, width + overscan]) {
+      for (const dragY of [-overscan, 0, height + overscan]) {
         const transform = computeElementTransform.call(
           {},
           element,

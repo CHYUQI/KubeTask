@@ -1,21 +1,29 @@
 <template>
   <div class="workflow-create page-compact">
-    <PageHeading title="创建工作流" back-to="/workflows" back-label="工作流" />
+    <PageHeading
+      :title="t('workflowForm.title')"
+      back-to="/workflows"
+      :back-label="t('nav.workflows')"
+    />
     <GlassContainer as="form" class="form" @submit.prevent="submit">
       <div class="form-section">
-        <h2>基本信息</h2>
+        <h2>{{ t("workflowForm.basicInfo") }}</h2>
         <div class="form-row">
           <div class="form-group">
-            <label for="workflow-name">名称 <span class="opt">可选</span></label
+            <label for="workflow-name"
+              >{{ t("workflowForm.name") }}
+              <span class="opt">{{ t("common.optional") }}</span></label
             ><input
               id="workflow-name"
               v-model="name"
-              placeholder="留空自动生成"
+              :placeholder="t('workflowForm.autoGenerate')"
               :disabled="submitting"
             />
           </div>
           <div class="form-group">
-            <label for="workflow-parallel">并行上限</label
+            <label for="workflow-parallel">{{
+              t("workflowForm.maxParallel")
+            }}</label
             ><input
               id="workflow-parallel"
               v-model.number="maxParallel"
@@ -25,14 +33,14 @@
               required
               :disabled="submitting"
             />
-            <p class="hint">0 表示不限制。</p>
+            <p class="hint">{{ t("workflowForm.maxParallelHint") }}</p>
           </div>
         </div>
       </div>
       <div class="form-section">
-        <h2>节点</h2>
+        <h2>{{ t("workflowForm.nodes") }}</h2>
         <div class="form-group">
-          <label for="workflow-tasks">节点定义 · JSON</label
+          <label for="workflow-tasks">{{ t("workflowForm.nodeJson") }}</label
           ><textarea
             id="workflow-tasks"
             v-model="tasksJSON"
@@ -43,14 +51,15 @@
             :disabled="submitting"
           />
           <p class="hint">
-            使用 dependsOn 声明依赖。每个节点设置 taskSpec 或 template，内联
-            taskSpec 的类型为 OneTime。
+            {{ t("workflowForm.nodeHint") }}
           </p>
         </div>
         <details class="template-options">
-          <summary>Task 模板（可选）</summary>
+          <summary>{{ t("workflowForm.templateOptional") }}</summary>
           <div class="form-group">
-            <label for="workflow-templates">taskTemplates · JSON</label
+            <label for="workflow-templates">{{
+              t("workflowForm.templateJson")
+            }}</label
             ><textarea
               id="workflow-templates"
               v-model="templatesJSON"
@@ -63,13 +72,15 @@
         </details>
       </div>
       <NoCluster v-if="clusterError" :message="clusterError" />
-      <GlassContainer as="p" v-if="error" class="error-msg" role="alert">{{ error }}</GlassContainer>
+      <GlassContainer as="p" v-if="error" class="error-msg" role="alert">{{
+        formatError(error)
+      }}</GlassContainer>
       <div class="form-actions">
-        <span class="hint">创建后开始执行。</span
+        <span class="hint">{{ t("workflowForm.startsOnCreate") }}</span
         ><GlassButton
           type="submit"
           tone="accent"
-          :label="submitting ? '创建中…' : '创建工作流'"
+          :label="submitting ? t('common.creating') : t('workflows.create')"
           :disabled="submitting"
         />
       </div>
@@ -86,12 +97,13 @@ import { useClusterStatus } from "@/composables/cluster";
 import PageHeading from "@/components/PageHeading.vue";
 import GlassButton from "@/components/GlassButton.vue";
 import NoCluster from "@/components/NoCluster.vue";
+import { errorState, formatError, t } from "@/i18n";
 
 const router = useRouter();
 const { clusterError, handleApiError } = useClusterStatus();
 const name = ref(""),
   maxParallel = ref(0),
-  error = ref(""),
+  error = ref(null),
   submitting = ref(false);
 const tasksJSON = ref(
   JSON.stringify(
@@ -132,21 +144,21 @@ async function submit() {
   try {
     tasks = JSON.parse(tasksJSON.value);
   } catch {
-    error.value = "节点定义不是有效的 JSON。";
+    error.value = errorState("workflowForm.invalidJson");
     return;
   }
   if (!Array.isArray(tasks) || !tasks.length) {
-    error.value = "节点定义必须是包含至少一个节点的 JSON 数组。";
+    error.value = errorState("workflowForm.emptyArray");
     return;
   }
   try {
     templates = JSON.parse(templatesJSON.value || "{}");
   } catch {
-    error.value = "Task 模板不是有效的 JSON。";
+    error.value = errorState("workflowForm.invalidTemplateJson");
     return;
   }
   if (!templates || Array.isArray(templates) || typeof templates !== "object") {
-    error.value = "Task 模板必须是 JSON 对象。";
+    error.value = errorState("workflowForm.templateObject");
     return;
   }
   const spec = { maxParallel: maxParallel.value, tasks };
@@ -167,7 +179,8 @@ async function submit() {
   } catch (e) {
     if (!disposed) {
       const message = handleApiError(e);
-      if (message !== null) error.value = "创建失败：" + message;
+      if (message !== null)
+        error.value = errorState("workflowForm.createFailed", e);
     }
   } finally {
     if (!disposed) submitting.value = false;
