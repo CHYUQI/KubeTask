@@ -19,23 +19,3 @@ Thumbs.db
 # 临时文件
 *.log
 *.tmp
-
-# 测试文件
-*_test.go
-*.test.js
-*.test.ts
-*.test.jsx
-*.test.tsx
-*.spec.js
-*.spec.ts
-*.spec.jsx
-*.spec.tsx
-tests/
-test/
-
-# 测试产物
-coverage/
-*.cover
-coverage.out
-test-results/
-playwright-report/
