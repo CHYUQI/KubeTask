@@ -19,3 +19,10 @@ Thumbs.db
 # 临时文件
 *.log
 *.tmp
+
+# AI Coding Agent 工作记录
+/AGENTS.md
+/PROJECT_PLAN.md
+/docs/P2.1_VERIFICATION.md
+/docs/P2.2_FRONTEND_AUTH_VERIFICATION.md
+/docs/PROJECT_STATUS.md
